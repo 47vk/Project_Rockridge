@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/project/{{ p.id }}">{{ p.name }}</a></p>
+    <h1>Edit project</h1>
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+<form method="post" action="/project/{{ p.id }}/edit" class="form">
+  {{ m.csrf() }}
+  <div class="field">
+    <label for="name">{{ 'Project name' if p.section == 'other' else ('Subdivision or street name' if p.is_multiple else 'House number or address') }}</label>
+    <input id="name" name="name" value="{{ f.name if f else p.name }}" maxlength="120" required>
+  </div>
+  <div class="form-grid">
+    <div class="field">
+      <label for="customer_name">Customer</label>
+      <input id="customer_name" name="customer_name" value="{{ f.customer_name if f else p.customer_name }}" maxlength="120">
+    </div>
+    <div class="field">
+      <label for="customer_phone">Customer phone</label>
+      <input id="customer_phone" name="customer_phone" value="{{ f.customer_phone if f else p.customer_phone }}" maxlength="40" inputmode="tel">
+    </div>
+    {% if p.is_multiple %}
+    <div class="field">
+      <label>Agreed price</label>
+      <p class="hint">Set house by house on the <a href="/project/{{ p.id }}/finance">Finance tab</a>: each house has its own customer and price.</p>
+    </div>
+    {% else %}
+    <div class="field">
+      <label for="price">Agreed price</label>
+      <input id="price" name="price" value="{{ f.price if f else p.price_cents|amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      <p class="hint">For the whole project. Change it here when extra work is agreed.</p>
+    </div>
+    {% endif %}
+    <div class="field">
+      <label for="started_on">Start date</label>
+      <input id="started_on" name="started_on" type="date" value="{{ f.started_on if f else (p.started_on.isoformat() if p.started_on else '') }}">
+    </div>
+    <div class="field">
+      <label for="finished_on">Finish date</label>
+      <input id="finished_on" name="finished_on" type="date" value="{{ f.finished_on if f else (p.finished_on.isoformat() if p.finished_on else '') }}">
+    </div>
+  </div>
+  <div class="field">
+    <label for="note">Note</label>
+    <textarea id="note" name="note" rows="2" maxlength="1000">{{ f.note if f else p.note }}</textarea>
+  </div>
+  <div class="form-actions">
+    {% if p.is_multiple %}
+    <button class="btn btn-primary">Save changes</button>
+    {% else %}
+    <button class="btn btn-primary"
+      data-confirm="Save the changes to {{ p.name }}?&#10;Agreed price was: {{ p.price_cents|money if p.price_cents is not none else 'not set' }}&#10;Agreed price now: {price}">Save changes</button>
+    {% endif %}
+    <a class="btn" href="/project/{{ p.id }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

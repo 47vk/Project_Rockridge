@@ -1,0 +1,54 @@
+{# Change a saved payment: from a client, to a worker, or to a supplier. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="{{ back }}">{{ crumb }}</a></p>
+    <h1>Change payment</h1>
+    <p class="lede">Saved as <b>{{ pay.amount_cents|money }}</b> on {{ pay.date|longdate }}</p>
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+<form method="post" action="{{ action }}" class="form">
+  {{ m.csrf() }}
+
+  <div class="field">
+    <label for="amount">{{ amount_label }}</label>
+    <input class="amount-input" id="amount" name="amount" value="{{ f.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="date">Date</label>
+      <input id="date" name="date" type="date" value="{{ f.date }}" required>
+    </div>
+    <div class="field">
+      <label for="method">How it was paid</label>
+      <select id="method" name="method">
+        <option value="">Not set</option>
+        {% for key, label in METHODS %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="note">Note</label>
+    <textarea id="note" name="note" rows="2" maxlength="500">{{ f.note }}</textarea>
+  </div>
+
+  <div class="field field-reason">
+    <label for="reason">Why is it being changed?</label>
+    <input id="reason" name="reason" value="{{ f.reason }}" maxlength="300" placeholder="Typed the wrong amount">
+    <p class="hint">Needed when the amount, date or how it was paid changes. The reason is shown under the payment from then on, with the old and new figures.</p>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn btn-primary"
+      data-confirm="Change this payment {{ subject }}?&#10;Was: {{ pay.amount_cents|money }} on {{ pay.date|longdate }}&#10;Now: {amount} on {date}&#10;Reason: {reason}"
+      data-confirm-label="Yes, change it">Save change</button>
+    <a class="btn" href="{{ back }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

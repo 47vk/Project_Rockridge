@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">{{ 'General costs that belong to no project' if q.get('scope') == 'general' else 'Every project and general costs' }}</p>
+    <h1>{{ 'General expenses' if q.get('scope') == 'general' else 'Expenses' }}</h1>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/expenses/new{{ '?next=/expenses%3Fscope%3Dgeneral' if q.get('scope') == 'general' }}">Add expense</a>
+  </div>
+</div>
+
+{% if filter_error %}<div class="errors" role="alert">{{ filter_error }}</div>{% endif %}
+
+<form method="get" action="/expenses" class="filters">
+  <label>Show
+    <select name="scope">
+      <option value="">Everything</option>
+      <option value="general" {{ 'selected' if q.get('scope') == 'general' }}>General only</option>
+      {% for key, label in SECTIONS.items() %}
+      <optgroup label="{{ label }}">
+        {% for p in all_projects if p.section == key %}
+        <option value="{{ p.id }}" {{ 'selected' if q.get('scope') == p.id|string }}>{{ p.name }}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Category
+    <select name="category">
+      <option value="">All</option>
+      {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if q.get('category') == c.id|string }}>{{ c.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Supplier
+    <select name="supplier">
+      <option value="">All</option>
+      {% for s in suppliers %}<option value="{{ s.id }}" {{ 'selected' if q.get('supplier') == s.id|string }}>{{ s.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>From <input type="date" name="from" value="{{ q.get('from', '') }}"></label>
+  <label>To <input type="date" name="to" value="{{ q.get('to', '') }}"></label>
+  <label class="grow">Search <input type="search" name="q" value="{{ q.get('q', '') }}" placeholder="Description or note"></label>
+  <label class="check"><input type="checkbox" name="voided" value="1" {{ 'checked' if q.get('voided') }}> Show voided</label>
+  <button class="btn">Filter</button>
+  <a class="btn btn-ghost" href="/expenses">Clear</a>
+</form>
+
+<p class="summary-line"><b>{{ expenses|length }}</b> expense{{ 's' if expenses|length != 1 }} · total <b>{{ total|money }}</b></p>
+
+{% if expenses %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Date</th><th>Project</th><th>Category</th><th>Supplier</th><th>Description</th><th class="num">Amount</th><th>Paid</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for e in expenses %}
+      <tr class="{{ 'is-void' if e.is_void }}">
+        <td>{{ e.date|longdate }}</td>
+        <td>
+          {% if e.project %}<a href="/project/{{ e.project_id }}">{{ e.project.name }}</a>{% if e.house %}<span class="sub">House {{ e.house.house_number }}</span>{% endif %}{% else %}General{% endif %}
+        </td>
+        <td>{{ e.category.name }}</td>
+        <td>{% if e.supplier %}<a href="/suppliers/{{ e.supplier_id }}">{{ e.supplier.name }}</a>{% endif %}</td>
+        <td>
+          {{ e.description }}{% if e.amount_cents < 0 %} <span class="tag">Return</span>{% endif %}{% if e.is_void %} <span class="tag">Void</span> {{ e.void_reason }}{% endif %}
+          {{ m.expense_history(e) }}
+        </td>
+        <td class="num">{{ e.amount_cents|money }}</td>
+        <td>{% if e.pay_status == 'on_account' %}<span class="tag tag-red">On account</span>{% else %}{{ METHOD_LABELS.get(e.method, 'Paid') }}{% endif %}</td>
+        <td class="row-actions">
+          {% if not e.is_void %}
+          <a href="/expenses/{{ e.id }}/edit?next=/expenses">Edit</a>
+          {{ m.void_form('/expenses/' ~ e.id ~ '/void', '/expenses', what='expense of ' ~ e.amount_cents|money) }}
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">No expenses match.</p>
+{% endif %}
+{% endblock %}

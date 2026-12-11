@@ -1,0 +1,13 @@
+# Ridge Finance: runs the backup every night at 3:30 AM, server time.
+# setup.sh sets the server's clock to the business's timezone.
+[Unit]
+Description=Ridge Finance nightly backup, 3:30 AM
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+# If the server was off at 3:30, run as soon as it is back.
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,52 @@
+{# A saved quote, shown exactly as it prints: each page of its PDF as a picture. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/quotes">Quotes</a> / {{ quote.date|longdate }}</p>
+    <h1>Quote #{{ quote.number }}</h1>
+    <p class="lede">
+      {% if quote.customer_name %}{{ quote.customer_name }} · {% endif %}
+      <b>{{ quote.address }}</b>{% if quote.city %} · {{ quote.city }}{% endif %} ·
+      total <b>{{ quote.total_cents|money }}</b>
+      <span>{% if quote.tax_rate_bp is not none %}including HST {{ quote.tax_rate_text }}% ({{ quote.tax_cents|money }}){% else %}{{ note }}{% endif %}</span>
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/quotes/{{ quote.id }}/edit">Edit</a>
+    <a class="btn btn-primary" href="/quotes/{{ quote.id }}/pdf?download=1">Download PDF</a>
+  </div>
+</div>
+
+{% if pages %}
+<div class="sheets" id="view">
+  {% for n in range(1, pages + 1) %}
+  <figure class="sheet">
+    <img src="/quotes/{{ quote.id }}/page/{{ n }}.png?v={{ quote.updated_at.timestamp()|int }}-{{ asset_v }}"
+         width="1224" height="1584" alt="Page {{ n }} of quote #{{ quote.number }}" {{ 'loading=lazy' if n > 1 }}>
+    <figcaption>Page {{ n }} of {{ pages }}</figcaption>
+  </figure>
+  {% endfor %}
+</div>
+<p class="hint sheets-note">
+  This is the PDF, page by page. To print it or send it on, use Download PDF, or
+  <a href="/quotes/{{ quote.id }}/pdf" target="_blank" rel="noopener">open the PDF file in a new tab</a>
+  if your browser can show PDFs.
+</p>
+{% else %}
+<p class="empty">
+  The preview is not available on this computer. Use Download PDF, or
+  <a href="/quotes/{{ quote.id }}/pdf" target="_blank" rel="noopener">open the PDF file in a new tab</a>.
+</p>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Remove this quote</h2></div>
+  <form method="post" action="/quotes/{{ quote.id }}/delete">
+    {{ m.csrf() }}
+    <button class="btn"
+      data-confirm="Delete quote #{{ quote.number }}?&#10;{{ quote.address }}&#10;Project total: {{ quote.total_cents|money }}&#10;This cannot be undone."
+      data-confirm-label="Yes, delete it">Delete quote</button>
+  </form>
+</section>
+{% endblock %}

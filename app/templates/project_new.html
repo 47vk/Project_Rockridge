@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/projects/{{ section }}">{{ SECTIONS[section] }}</a></p>
+    <h1>New project</h1>
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+<form method="post" action="/projects/{{ section }}/new" class="form {{ 'fence-form' if section == 'fence' }}">
+  {{ m.csrf() }}
+  <input type="hidden" name="form_token" value="{{ f.form_token or new_form_token() }}">
+
+  {% if section == 'fence' %}
+  <fieldset class="choice">
+    <legend>What kind of fence project?</legend>
+    <label class="choice-card">
+      <input type="radio" name="fence_type" value="single" id="ft-single" {{ 'checked' if f.fence_type != 'multiple' }}>
+      <span><strong>Single house</strong><small>One house. The house number is the project name.</small></span>
+    </label>
+    <label class="choice-card">
+      <input type="radio" name="fence_type" value="multiple" id="ft-multiple" {{ 'checked' if f.fence_type == 'multiple' }}>
+      <span><strong>Multiple houses</strong><small>Several houses in one subdivision or street.</small></span>
+    </label>
+  </fieldset>
+
+  <div class="only-single">
+    <div class="field">
+      <label for="house_name">House number or address</label>
+      <input id="house_name" name="house_name" value="{{ f.house_name }}" maxlength="120" placeholder="14 Birch Lane">
+    </div>
+  </div>
+
+  <div class="only-multiple">
+    <div class="field">
+      <label for="subdivision_name">Subdivision or street name</label>
+      <input id="subdivision_name" name="subdivision_name" value="{{ f.subdivision_name }}" maxlength="120" placeholder="Maple Grove">
+    </div>
+    <div class="field">
+      <label for="house_numbers">House numbers</label>
+      <textarea id="house_numbers" name="house_numbers" rows="3" placeholder="101, 103, 105">{{ f.house_numbers }}</textarea>
+      <p class="hint">Separate with commas or new lines. You can add more later.</p>
+    </div>
+  </div>
+  {% else %}
+  <div class="field">
+    <label for="project_name">Project name</label>
+    <input id="project_name" name="project_name" value="{{ f.project_name }}" maxlength="120" placeholder="Miller deck" required>
+  </div>
+  {% endif %}
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="customer_name">Customer</label>
+      <input id="customer_name" name="customer_name" value="{{ f.customer_name }}" maxlength="120">
+    </div>
+    <div class="field">
+      <label for="customer_phone">Customer phone</label>
+      <input id="customer_phone" name="customer_phone" value="{{ f.customer_phone }}" maxlength="40" inputmode="tel">
+    </div>
+    <div class="field">
+      {% if section == 'fence' %}
+      <label for="price"><span class="only-single">Agreed price</span><span class="only-multiple">Agreed price for each house</span></label>
+      <input id="price" name="price" value="{{ f.price }}" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      <p class="hint only-single">For the whole job. Leave empty if not agreed yet.</p>
+      <p class="hint only-multiple">Put on every house to start with. Each house has its own customer and price, which you can change house by house on the Finance tab.</p>
+      {% else %}
+      <label for="price">Agreed price</label>
+      <input id="price" name="price" value="{{ f.price }}" inputmode="decimal" placeholder="0.00" autocomplete="off">
+      <p class="hint">For the whole project. Leave empty if not agreed yet.</p>
+      {% endif %}
+    </div>
+    <div class="field">
+      <label for="started_on">Start date</label>
+      <input id="started_on" name="started_on" type="date" value="{{ f.started_on }}">
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="note">Note</label>
+    <textarea id="note" name="note" rows="2" maxlength="1000">{{ f.note }}</textarea>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn btn-primary"
+      data-confirm="Create this project?&#10;Agreed price: {price}"
+      data-confirm-label="Yes, create it">Create project</button>
+    <a class="btn" href="/projects/{{ section }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

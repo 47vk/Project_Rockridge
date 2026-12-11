@@ -1,0 +1,183 @@
+{# Settings > Quotes: what is printed on every quote, and the templates a quote is built from. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/settings">Settings</a></p>
+    <h1>Quote settings</h1>
+    <p class="lede">What prints on every quote, and the categories and items a quote is built from.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/quotes">All quotes</a>
+    <a class="btn btn-primary" href="/quotes/new">New quote</a>
+  </div>
+</div>
+
+<div class="panel-head"><h2>Business details</h2></div>
+<form method="post" action="/settings/quotes/business" class="form">
+  {{ m.csrf() }}
+  <div class="form-grid">
+    <div class="field">
+      <label for="quote_company">Company name</label>
+      <input id="quote_company" name="quote_company" value="{{ biz.quote_company }}" maxlength="80" required>
+      <p class="hint">In the black band at the top.</p>
+    </div>
+    <div class="field">
+      <label for="quote_tagline">Line under the name</label>
+      <input id="quote_tagline" name="quote_tagline" value="{{ biz.quote_tagline }}" maxlength="80">
+    </div>
+    <div class="field">
+      <label for="quote_contact">Contact details</label>
+      <textarea id="quote_contact" name="quote_contact" rows="4" maxlength="400">{{ biz.quote_contact }}</textarea>
+      <p class="hint">Bottom left of the quote, one line each: phone numbers, email, location.</p>
+    </div>
+    <div>
+      <div class="field">
+        <label for="quote_thanks">Closing words</label>
+        <input id="quote_thanks" name="quote_thanks" value="{{ biz.quote_thanks }}" maxlength="40">
+        <p class="hint">In the black box at the bottom right.</p>
+      </div>
+      <div class="field">
+        <label for="quote_total_note">Note beside the project total</label>
+        <input id="quote_total_note" name="quote_total_note" value="{{ biz.quote_total_note }}" maxlength="60">
+      </div>
+    </div>
+    <div class="field">
+      <label for="quote_next_number">Next quote number</label>
+      <input id="quote_next_number" name="quote_next_number" value="{{ biz.quote_next_number }}" maxlength="30">
+      <p class="hint">Every new quote is given a number no other quote has. Leave this empty and it follows on from the highest number used so far. Put a number here to start a series of your own from it.</p>
+    </div>
+    <div class="field">
+      <label for="quote_tax_rate">HST rate (%)</label>
+      <input id="quote_tax_rate" name="quote_tax_rate" value="{{ biz.quote_tax_rate }}" inputmode="decimal" maxlength="6" required>
+      <p class="hint">Added to a quote when "Add HST" is ticked on it. Quotes already saved keep the rate they were saved with.</p>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary">Save business details</button>
+  </div>
+</form>
+
+<section class="panel" id="logo">
+  <div class="panel-head"><h2>Logo</h2></div>
+  {% if has_logo %}
+  <div class="logo-preview"><img src="/settings/quotes/logo?v={{ asset_v }}" alt="Current logo"></div>
+  <p class="hint">Shown at the left of the black band, beside the company name. A logo that is light or white, on a clear background, reads best there.</p>
+  {% else %}
+  <p class="empty">No logo yet. Without one, the quote shows the company name alone, as on the existing quotes.</p>
+  {% endif %}
+  <form method="post" action="/settings/quotes/logo" enctype="multipart/form-data" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">{{ 'Replace the logo' if has_logo else 'Upload a logo' }}
+      <input type="file" name="logo" accept="image/png,image/jpeg" required>
+    </label>
+    <button class="btn btn-dark">Upload</button>
+  </form>
+  <p class="hint">PNG or JPEG, up to 3 MB.</p>
+  {% if has_logo %}
+  <form method="post" action="/settings/quotes/logo" enctype="multipart/form-data">
+    {{ m.csrf() }}
+    <button class="btn btn-small" name="remove" value="1"
+      data-confirm="Remove the logo from every quote?" data-confirm-label="Yes, remove it">Remove logo</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel" id="comments">
+  <div class="panel-head"><h2>Usual comments</h2></div>
+  <form method="post" action="/settings/quotes/comments" class="form">
+    {{ m.csrf() }}
+    <div class="field">
+      <label for="quote_comments" class="visually-hidden">Usual comments</label>
+      <textarea id="quote_comments" name="quote_comments" rows="9" maxlength="6000">{{ biz.quote_comments }}</textarea>
+      <p class="hint">A new quote starts with these, one per line, unless a category ticked on it has comments of its own. Give a category its own comments under <a href="#categories">Categories and their items</a> below. Comments can still be changed on each quote, and print on its last page.</p>
+    </div>
+    <button class="btn btn-primary">Save usual comments</button>
+  </form>
+</section>
+
+<section class="panel" id="categories">
+  <div class="panel-head">
+    <h2>Categories and their items <span class="count">{{ categories|length }}</span></h2>
+  </div>
+  <p class="hint hint-top">A category is a part of a job you can tick on a quote. Its items are the descriptions filled in for you; quantity and price are typed on each quote. Changes here apply to new quotes only.</p>
+
+  {% for c in categories %}
+  <div class="tpl-cat" id="category-{{ c.id }}">
+    <form method="post" action="/settings/quotes/categories/{{ c.id }}" class="form-row form-row-tight">
+      {{ m.csrf() }}
+      <label class="grow"><span class="visually-hidden">Category name</span>
+        <input class="tpl-name" name="name" value="{{ c.name }}" maxlength="120" required>
+      </label>
+      <span class="tag">{{ 'One amount' if c.kind == 'amount' else c.items|length ~ ' item' ~ ('s' if c.items|length != 1 else '') }}</span>
+      <button class="btn btn-small" name="action" value="rename">Save name</button>
+      <button class="btn btn-small" name="action" value="up" title="Move up" aria-label="Move {{ c.name }} up" {{ 'disabled' if loop.first }}>↑</button>
+      <button class="btn btn-small" name="action" value="down" title="Move down" aria-label="Move {{ c.name }} down" {{ 'disabled' if loop.last }}>↓</button>
+      <button class="btn btn-small" name="action" value="delete"
+        data-confirm="Delete the category {{ c.name }}?&#10;Its {{ c.items|length }} item{{ 's' if c.items|length != 1 }} go with it.&#10;Quotes already written are not changed."
+        data-confirm-label="Yes, delete it">Delete</button>
+    </form>
+
+    {% if c.kind == 'items' %}
+    <ol class="tpl-items">
+      {% for item in c.items %}
+      <li>
+        <form method="post" action="/settings/quotes/items/{{ item.id }}" class="form-row form-row-tight">
+          {{ m.csrf() }}
+          <label class="grow"><span class="visually-hidden">Item description</span>
+            <input name="description" value="{{ item.description }}" maxlength="400" required>
+          </label>
+          <button class="btn btn-small" name="action" value="save">Save</button>
+          <button class="btn btn-small" name="action" value="up" title="Move up" aria-label="Move item up" {{ 'disabled' if loop.first }}>↑</button>
+          <button class="btn btn-small" name="action" value="down" title="Move down" aria-label="Move item down" {{ 'disabled' if loop.last }}>↓</button>
+          <button class="btn btn-small" name="action" value="delete"
+            data-confirm="Delete this item from {{ c.name }}?&#10;{{ item.description }}" data-confirm-label="Yes, delete it">Delete</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ol>
+    <form method="post" action="/settings/quotes/categories/{{ c.id }}/items" class="form-row form-row-tight tpl-add">
+      {{ m.csrf() }}
+      <label class="grow"><span class="visually-hidden">New item for {{ c.name }}</span>
+        <input name="description" maxlength="400" placeholder="New item for {{ c.name }}" required>
+      </label>
+      <button class="btn btn-small btn-dark">Add item</button>
+    </form>
+    {% else %}
+    <p class="hint">A single amount typed on each quote, such as a permit fee. It shows as its own line in the project total and has no items.</p>
+    {% endif %}
+
+    {% set own = c.comments.splitlines()|select|list|length %}
+    <details class="tpl-comments">
+      <summary>Comments for {{ c.name }} quotes<span class="count">{{ own ~ ' of its own' if own else 'uses the usual comments' }}</span></summary>
+      <form method="post" action="/settings/quotes/categories/{{ c.id }}/comments" class="form">
+        {{ m.csrf() }}
+        <div class="field">
+          <label for="comments-{{ c.id }}" class="visually-hidden">Comments for {{ c.name }} quotes</label>
+          <textarea id="comments-{{ c.id }}" name="comments" rows="{{ [own + 2, 6]|max }}" maxlength="6000">{{ c.comments }}</textarea>
+          <p class="hint">One per line. A quote with {{ c.name }} ticked starts with these in place of the usual comments. Leave this empty and {{ c.name }} quotes start with the usual comments. When a quote has several categories ticked, their comments are joined into one list and numbered again from 1, and a comment they share appears once.</p>
+        </div>
+        <button class="btn btn-small btn-dark">Save comments for {{ c.name }}</button>
+      </form>
+    </details>
+  </div>
+  {% else %}
+  <p class="empty">No categories yet. Add the first one below.</p>
+  {% endfor %}
+
+  <div class="panel-head panel-head-sub"><h2>Add a category</h2></div>
+  <form method="post" action="/settings/quotes/categories" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Name <input name="name" maxlength="120" placeholder="Gazebo" required></label>
+    <label>What it holds
+      <select name="kind">
+        <option value="items">A list of items</option>
+        <option value="amount">One amount</option>
+      </select>
+    </label>
+    <button class="btn btn-primary">Add category</button>
+  </form>
+</section>
+
+<p class="hint">Quotes are set in {{ font }}.</p>
+{% endblock %}

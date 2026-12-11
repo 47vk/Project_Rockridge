@@ -1,0 +1,256 @@
+{# Finance for a project with several houses: one row per house, in house-number order.
+   Each house has its own customer, agreed price and payments. #}
+{% extends "base.html" %}
+{% block content %}
+{% include "_project_head.html" %}
+{% set count = hf.rows|length %}
+
+<div class="finance">
+  <div class="hero">
+    <span class="hero-label">Received from all {{ count }} house{{ 's' if count != 1 }}</span>
+    <span class="hero-value">{{ t.received|money }}</span>
+    {% if t.price is not none %}
+    {{ m.meter(t.received, t.price, p.name) }}
+    <span class="hero-sub">
+      of <b>{{ t.price|money }}</b> agreed ·
+      {% if t.owes >= 0 %}<b>{{ t.owes|money }}</b> still pending{% else %}<b>{{ (-t.owes)|money }}</b> more than agreed{% endif %}
+    </span>
+    {% else %}
+    <span class="hero-sub">No house has an agreed price yet. Set one for all houses here, or one at a time in each row.</span>
+    {% endif %}
+  </div>
+
+  <form method="post" action="/project/{{ p.id }}/house-prices" class="pay-form">
+    <h2>Same price for every house</h2>
+    {{ m.csrf() }}
+    <div class="field">
+      <label for="all-price">Agreed price for each house</label>
+      <input id="all-price" name="price" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+      <p class="hint">Sets this price on all {{ count }} house{{ 's' if count != 1 }}. A house that differs can be changed in its own row afterwards.</p>
+    </div>
+    <button class="btn"
+      data-confirm="Set the same agreed price on every house?&#10;Price for each house: {price}&#10;Houses: {{ count }}&#10;Any price already set on a house is replaced."
+      data-confirm-label="Yes, set all">Apply to all houses</button>
+  </form>
+</div>
+
+<section class="panel" id="houses">
+  <div class="panel-head">
+    <h2>House by house <span class="count">{{ count }}</span></h2>
+  </div>
+  {% if hf.rows %}
+  <div class="table-wrap">
+    <table class="table house-table">
+      <thead>
+        <tr>
+          <th>House</th>
+          <th>Customer</th>
+          <th class="num">Agreed</th>
+          <th class="num">Received</th>
+          <th class="num">Pending</th>
+          <th>New payment</th>
+          <th>Date</th>
+          <th>How paid</th>
+          <th>Note</th>
+          <th></th>
+        </tr>
+      </thead>
+      {% for row in hf.rows %}
+      {% set h = row.house %}
+      {% set fid = 'pay-' ~ h.id %}
+      <tbody id="house-{{ h.id }}" class="house-block">
+        <tr class="house-row">
+          <th scope="row" class="house-num">{{ h.house_number }}</th>
+          <td>
+            {{ h.customer_name or 'No customer yet' }}
+            {% if h.customer_phone %}<span class="sub">{{ h.customer_phone }}</span>{% endif %}
+          </td>
+          <td class="num">{{ row.price|money }}</td>
+          <td class="num"><b>{{ row.received|money }}</b></td>
+          <td class="num">
+            {% if row.pending is none %}—
+            {% elif row.pending == 0 %}<span class="tag tag-black">Paid</span>
+            {% elif row.pending < 0 %}{{ (-row.pending)|money }}<span class="sub">over</span>
+            {% else %}<b>{{ row.pending|money }}</b>{% endif %}
+          </td>
+          <td><input form="{{ fid }}" name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required aria-label="Amount received from house {{ h.house_number }}"></td>
+          <td><input form="{{ fid }}" name="date" type="date" value="{{ today.isoformat() }}" required aria-label="Date of the payment from house {{ h.house_number }}"></td>
+          <td>
+            <select form="{{ fid }}" name="method" aria-label="How house {{ h.house_number }} paid">
+              <option value="">Not set</option>
+              {% for key, label in METHODS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            </select>
+          </td>
+          <td><input form="{{ fid }}" name="note" maxlength="500" placeholder="Deposit, cheque no." aria-label="Note for the payment from house {{ h.house_number }}"></td>
+          <td class="house-add">
+            <form id="{{ fid }}" method="post" action="/houses/{{ h.id }}/payments">
+              {{ m.csrf() }}
+              <input type="hidden" name="form_token" value="{{ new_form_token() }}">
+            </form>
+            <button form="{{ fid }}" class="btn btn-primary btn-small"
+              data-confirm="Add this payment?&#10;House: {{ h.house_number }}{{ ', ' ~ h.customer_name if h.customer_name }}&#10;Amount: {amount}&#10;Date: {date}"
+              data-confirm-label="Yes, add it">Add</button>
+          </td>
+        </tr>
+        <tr class="house-more">
+          <td></td>
+          <td colspan="9">
+            {% set last = row.payments|rejectattr('p.voided_at')|first %}
+            {% if last %}
+            <p class="house-last">
+              Last payment: {{ last.p.date|longdate }}, {{ last.p.amount_cents|money }}{% if last.p.note %}. {{ last.p.note }}{% endif %}
+            </p>
+            {% endif %}
+            <details class="house-details">
+              <summary>{{ row.paid_count }} payment{{ 's' if row.paid_count != 1 }} · customer and price</summary>
+
+              <form method="post" action="/houses/{{ h.id }}" class="form-row house-edit">
+                {{ m.csrf() }}
+                <label class="grow">Customer <input name="customer_name" value="{{ h.customer_name }}" maxlength="120"></label>
+                <label>Phone <input name="customer_phone" value="{{ h.customer_phone }}" maxlength="40" inputmode="tel"></label>
+                <label>Agreed price <input name="price" value="{{ h.price_cents|amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off"></label>
+                <button class="btn btn-small"
+                  data-confirm="Save house {{ h.house_number }}?&#10;Customer: {customer_name}&#10;Agreed price was: {{ h.price_cents|money if h.price_cents is not none else 'not set' }}&#10;Agreed price now: {price}">Save house</button>
+              </form>
+
+              {% if row.payments %}
+              <ol class="pay-list">
+                {% for entry in row.payments %}
+                {% set pay = entry.p %}
+                <li class="{{ 'pay-void' if pay.voided_at }}">
+                  <div class="pay-date">{{ pay.date|longdate }}</div>
+                  <div>
+                    <span class="pay-amount">{{ pay.amount_cents|money }}</span>
+                    {%- if pay.method %}<span class="pay-method">{{ METHOD_LABELS[pay.method] }}</span>{% endif %}
+                    {% if pay.voided_at %}<span class="tag tag-muted">Void</span>{% endif %}
+                    <p class="pay-note {{ 'pay-note-empty' if not pay.note }}">{{ pay.note or 'No note' }}</p>
+                    {{ m.edit_history(pay) }}
+                    {% if pay.voided_at %}
+                    <p class="hint">Voided: {{ pay.void_reason }}</p>
+                    {% else %}
+                    <div class="pay-tools">
+                      <a href="/customer-payments/{{ pay.id }}/edit">Change amount or date</a>
+                      <details class="inline">
+                        <summary>{{ 'Edit note' if pay.note else 'Add a note' }}</summary>
+                        <form method="post" action="/customer-payments/{{ pay.id }}/note">
+                          {{ m.csrf() }}
+                          <input name="note" value="{{ pay.note }}" maxlength="500" aria-label="Note for this payment">
+                          <button class="btn btn-small">Save</button>
+                        </form>
+                      </details>
+                      {{ m.void_form('/customer-payments/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
+                    </div>
+                    {% endif %}
+                  </div>
+                  <div class="pay-running">{% if not pay.voided_at %}Received so far<b>{{ entry.running|money }}</b>{% endif %}</div>
+                </li>
+                {% endfor %}
+              </ol>
+              {% else %}
+              <p class="empty">No payments from this house yet.</p>
+              {% endif %}
+            </details>
+          </td>
+        </tr>
+      </tbody>
+      {% endfor %}
+      <tfoot>
+        <tr>
+          <th colspan="2">All houses</th>
+          <th class="num">{{ t.price|money }}</th>
+          <th class="num">{{ hf.rows|sum(attribute='received')|money }}</th>
+          <th class="num">{% if t.price is none %}—{% else %}{{ hf.rows|rejectattr('pending', 'none')|sum(attribute='pending')|money }}{% endif %}</th>
+          <th colspan="5"></th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p class="hint">Type a payment in a house's row and press Add. Open a row to see that house's payments, or to set its customer and agreed price. A payment put on the wrong house is voided there and added again on the right one.</p>
+  {% else %}
+  <p class="empty">This project has no houses yet. Add house numbers on the Overview tab.</p>
+  {% endif %}
+</section>
+
+{% if hf.unassigned %}
+<section class="panel" id="unassigned">
+  <div class="panel-head"><h2>Payments not yet given to a house <span class="count">{{ hf.unassigned|length }}</span></h2></div>
+  <p class="hint">These were saved against the whole project. Choose the house each one came from.</p>
+  <ol class="pay-list">
+    {% for pay in hf.unassigned %}
+    <li class="{{ 'pay-void' if pay.voided_at }}">
+      <div class="pay-date">{{ pay.date|longdate }}</div>
+      <div>
+        <span class="pay-amount">{{ pay.amount_cents|money }}</span>
+        {%- if pay.method %}<span class="pay-method">{{ METHOD_LABELS[pay.method] }}</span>{% endif %}
+        {% if pay.voided_at %}<span class="tag tag-muted">Void</span>{% endif %}
+        <p class="pay-note {{ 'pay-note-empty' if not pay.note }}">{{ pay.note or 'No note' }}</p>
+        {{ m.edit_history(pay) }}
+        {% if not pay.voided_at %}
+        <form method="post" action="/customer-payments/{{ pay.id }}/house" class="form-row form-row-tight">
+          {{ m.csrf() }}
+          <label>House
+            <select name="house_id" required>
+              <option value="">Choose…</option>
+              {% for row in hf.rows %}<option value="{{ row.house.id }}">{{ row.house.house_number }}{% if row.house.customer_name %} · {{ row.house.customer_name }}{% endif %}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="btn btn-small"
+            data-confirm="Give this payment of {{ pay.amount_cents|money }} to a house?&#10;House: {house_id}&#10;This cannot be moved again afterwards."
+            data-confirm-label="Yes, move it">Move to this house</button>
+        </form>
+        {% endif %}
+      </div>
+      <div class="pay-running"></div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if hf.rows %}
+<section class="panel" id="profit">
+  <div class="panel-head"><h2>Cost and profit by house <span class="count">estimate</span></h2></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>House</th>
+          <th class="num">Agreed</th>
+          <th class="num">Its own costs</th>
+          <th class="num">Share of shared costs</th>
+          <th class="num">Total cost</th>
+          <th class="num">Profit so far</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in hf.rows %}
+        <tr>
+          <td><b>{{ row.house.house_number }}</b>{% if row.house.customer_name %}<span class="sub">{{ row.house.customer_name }}</span>{% endif %}</td>
+          <td class="num">{{ row.price|money }}</td>
+          <td class="num">{{ row.own_cost|money }}</td>
+          <td class="num">{{ row.shared_cost|money }}</td>
+          <td class="num">{{ row.cost|money }}</td>
+          <td class="num {{ 'is-red' if row.profit is not none and row.profit < 0 }}">{{ row.profit|money }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th>All houses</th>
+          <th class="num">{{ t.price|money }}</th>
+          <th class="num">{{ hf.rows|sum(attribute='own_cost')|money }}</th>
+          <th class="num">{{ hf.rows|sum(attribute='shared_cost')|money }}</th>
+          <th class="num">{{ t.cost|money }}</th>
+          <th class="num">{{ t.profit|money }}</th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  <p class="hint">
+    A house's own costs are the expenses tagged to it. Shared costs are the project's other expenses
+    ({{ hf.shared_expenses|money }}) and all labour ({{ hf.labour|money }}), split equally between the {{ count }} house{{ 's' if count != 1 }}.
+    Because of that equal split, profit per house is an estimate; the total for all houses is exact.
+  </p>
+</section>
+{% endif %}
+{% endblock %}

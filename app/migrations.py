@@ -1,0 +1,82 @@
+"""Schema changes for databases that already hold data.
+
+A brand-new database is created straight from the models. An existing one is brought
+up to date by running, in order, every numbered step it has not had yet. The number
+it has reached is kept in the database file itself (SQLite's user_version).
+
+Rules for adding a step:
+  * give it the next number and never edit or reorder an earlier one;
+  * only touch tables that already exist (new tables are created from the models);
+  * make the model match what the step produces.
+"""
+from __future__ import annotations
+
+from sqlalchemy.engine import Connection
+
+# A step is a list of SQL statements, or of (table, column, definition) to add a column.
+STEPS: dict[int, list] = {
+    # 1 is the first schema, before any numbered step existed.
+    2: [  # each house gets its own customer and price; client payments can belong to a house
+        "ALTER TABLE houses ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE houses ADD COLUMN customer_phone TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE houses ADD COLUMN price_cents INTEGER CHECK (price_cents IS NULL OR price_cents >= 0)",
+        "ALTER TABLE customer_payments ADD COLUMN house_id INTEGER REFERENCES houses(id)",
+        "CREATE INDEX IF NOT EXISTS ix_customer_payments_house ON customer_payments (house_id)",
+    ],
+    3: [  # quote settings first filled in from a sample quote: drop what came from that sample
+        # The usual comments said both "valid for 30 days" and "valid for seven days".
+        "UPDATE settings SET value = replace(value,"
+        " '4. Quote valid for seven days and any changes are subject to additional fees.',"
+        " '4. Any changes are subject to additional fees.') WHERE key = 'quote_comments'",
+        # The next quote number was started from the sample's number. Empty means the
+        # owner types the number on each quote.
+        "UPDATE settings SET value = '' WHERE key = 'quote_next_number' AND value IN ('68029', '68030')",
+    ],
+    4: [  # quotes gain a customer name, a choice of layout, and optional HST
+        ("quotes", "customer_name", "TEXT NOT NULL DEFAULT ''"),
+        ("quotes", "layout", "TEXT NOT NULL DEFAULT 'sections' CHECK (layout IN ('sections','simple'))"),
+        ("quotes", "tax_rate_bp", "INTEGER CHECK (tax_rate_bp IS NULL OR (tax_rate_bp >= 0 AND tax_rate_bp <= 10000))"),
+    ],
+    5: [  # each quote category can carry its own comments
+        ("quote_categories", "comments", "TEXT NOT NULL DEFAULT ''"),
+    ],
+}
+LATEST = max(STEPS)
+
+
+def _add_column(conn: Connection, table: str, column: str, definition: str) -> None:
+    """Add a column to a table that already exists and lacks it. A table that is not
+    there yet is left alone: it is about to be created from the models, column included."""
+    existing = [row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")]
+    if existing and column not in existing:
+        conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def is_new_database(conn: Connection) -> bool:
+    row = conn.exec_driver_sql(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'projects'"
+    ).first()
+    return row is None
+
+
+def pending(conn: Connection) -> list[int]:
+    """The numbered steps an existing database has not had yet."""
+    reached = max(conn.exec_driver_sql("PRAGMA user_version").scalar() or 0, 1)
+    return [number for number in sorted(STEPS) if number > reached]
+
+
+def upgrade(conn: Connection) -> list[int]:
+    """Run the steps an existing database is missing. Returns the numbers that ran."""
+    steps = pending(conn)
+    for number in steps:
+        for statement in STEPS[number]:
+            if isinstance(statement, tuple):  # (table, column, definition): add a column
+                _add_column(conn, *statement)
+            else:
+                conn.exec_driver_sql(statement)
+    stamp(conn)
+    return steps
+
+
+def stamp(conn: Connection) -> None:
+    conn.exec_driver_sql(f"PRAGMA user_version = {LATEST}")

@@ -1,0 +1,163 @@
+{# Build or edit a quote. Totals are worked out as you type (app.js) and again on the server when saved. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/quotes">Quotes</a></p>
+    <h1>{{ 'Edit quote #' ~ quote.number if quote else 'New quote' }}</h1>
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+{% set rate = rate_text(tax_bp) %}
+<form method="post" action="{{ '/quotes/' ~ quote.id if quote else '/quotes' }}" class="quote-form" data-quote
+      data-tax-bp="{{ tax_bp }}" data-note="{{ note }}" data-usual-comments="{{ usual_comments }}">
+  {{ m.csrf() }}
+  <input type="hidden" name="keys" value="{{ blocks|map(attribute='key')|join(',') }}">
+  <input type="hidden" name="quote_total" value="" data-grand-total-field>
+  {# Set by app.js: tells the server the page kept the comments in step with the ticks. #}
+  <input type="hidden" name="comments_live" value="" data-comments-live>
+
+  <div class="panel-head"><h2>1. Quote details</h2></div>
+  <div class="form-grid form-grid-3">
+    <div class="field">
+      <label for="number">Quote number</label>
+      <input id="number" name="number" value="{{ head.number }}" maxlength="30" required>
+      <p class="hint">Filled in with the next free number. No two quotes can share one.</p>
+    </div>
+    <div class="field">
+      <label for="date">Date</label>
+      <input id="date" name="date" type="date" value="{{ head.date }}" required>
+    </div>
+    <div class="field">
+      <label for="customer_name">Customer name</label>
+      <input id="customer_name" name="customer_name" value="{{ head.customer_name }}" maxlength="120">
+      <p class="hint">Optional. Printed with the address when filled in.</p>
+    </div>
+  </div>
+  <div class="form-grid">
+    <div class="field">
+      <label for="address">Address or job name</label>
+      <input id="address" name="address" value="{{ head.address }}" maxlength="160" required {{ 'autofocus' if not quote and not errors }}>
+    </div>
+    <div class="field">
+      <label for="city">City</label>
+      <input id="city" name="city" value="{{ head.city }}" maxlength="160">
+    </div>
+  </div>
+
+  <fieldset class="choice">
+    <legend>How the quote is laid out</legend>
+    <label class="choice-card">
+      <input type="radio" name="layout" value="sections" {{ 'checked' if head.layout != 'simple' }}>
+      <span><strong>{{ layouts.sections }}</strong><small>A project total at the top, then a table for each part of the job. The pavilion and deck format.</small></span>
+    </label>
+    <label class="choice-card">
+      <input type="radio" name="layout" value="simple" {{ 'checked' if head.layout == 'simple' }}>
+      <span><strong>{{ layouts.simple }}</strong><small>A "For" block with the customer's address, then one table headed "Your cost" and the total. The fence format.</small></span>
+    </label>
+  </fieldset>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>2. What is being quoted</h2>
+      <a href="/settings/quotes#categories">Edit categories and items</a>
+    </div>
+    <p class="hint hint-top">Tick each part of the job. Its usual items then appear below: type a quantity and a unit price on the ones that apply. A row with no quantity is left off the quote.</p>
+    <div class="pick">
+      {% for b in blocks %}
+      <label class="choice-card">
+        <input type="checkbox" name="sel_{{ b.key }}" value="1" data-section-toggle="{{ b.key }}" {{ 'checked' if b.selected }}>
+        <span>
+          <strong>{{ b.name }}</strong>
+          <small>{% if b.kind == 'amount' %}One amount{% else %}{% set usual = b.rows|selectattr('description')|list|length %}{{ usual }} usual item{{ 's' if usual != 1 }}{% endif %}</small>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+  </section>
+
+  {% for b in blocks %}
+  <section class="panel quote-section" data-section="{{ b.key }}" data-name="{{ b.name }}" data-comments="{{ b.comments }}">
+    <input type="hidden" name="name_{{ b.key }}" value="{{ b.name }}">
+    <input type="hidden" name="kind_{{ b.key }}" value="{{ b.kind }}">
+    <div class="panel-head">
+      <h2>{{ b.name }}</h2>
+    </div>
+    {% if b.kind == 'amount' %}
+    <div class="field quote-amount">
+      <label for="amount_{{ b.key }}">{{ b.name }} amount</label>
+      <input id="amount_{{ b.key }}" name="amount_{{ b.key }}" value="{{ b.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" data-amount>
+      <p class="hint">One figure. It appears as its own line in the project total.</p>
+    </div>
+    {% else %}
+    <div class="table-wrap">
+      <table class="table quote-table">
+        <thead>
+          <tr><th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Total</th></tr>
+        </thead>
+        <tbody data-rows data-key="{{ b.key }}">
+          {% for row in b.rows %}
+          <tr data-line>
+            <td><input name="desc_{{ b.key }}_{{ loop.index0 }}" value="{{ row.description }}" maxlength="400" aria-label="Description" {% if not row.description %}placeholder="Another item"{% endif %}></td>
+            <td><input name="qty_{{ b.key }}_{{ loop.index0 }}" value="{{ row.qty }}" inputmode="decimal" autocomplete="off" aria-label="Quantity" data-qty></td>
+            <td><input name="price_{{ b.key }}_{{ loop.index0 }}" value="{{ row.price }}" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Unit price" data-price></td>
+            <td class="num" data-line-total>—</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><th colspan="3" class="num">Subtotal</th><th class="num" data-subtotal>—</th></tr>
+        </tfoot>
+      </table>
+    </div>
+    <button type="button" class="btn btn-small js-only" data-add-row>Add another line</button>
+    {% endif %}
+  </section>
+  {% endfor %}
+
+  <section class="panel">
+    <div class="panel-head"><h2>3. Total</h2></div>
+    <label class="check">
+      <input type="checkbox" name="add_tax" value="1" data-add-tax {{ 'checked' if head.add_tax }}>
+      Add HST ({{ rate }}%) to this quote
+    </label>
+    <p class="hint hint-top">Ticked: the quote shows the subtotal, the HST and a total that includes it. Not ticked: the total carries the note "{{ note }}".</p>
+    <table class="sum-table" data-summary>
+      <tbody data-summary-rows>
+        <tr><td colspan="2" class="empty">Tick a part of the job above to start.</td></tr>
+      </tbody>
+      <tfoot>
+        <tr data-tax-row><td>Subtotal</td><td class="num" data-subtotal-all>—</td></tr>
+        <tr data-tax-row><td>HST {{ rate }}%</td><td class="num" data-tax-amount>—</td></tr>
+        <tr><td data-total-label>{{ note }}</td><td class="num" data-grand-total>—</td></tr>
+      </tfoot>
+    </table>
+    <noscript><p class="hint">Totals are worked out when the quote is saved.</p></noscript>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>4. Comments</h2>
+      <a href="/settings/quotes#comments">Edit comments in settings</a>
+    </div>
+    <div class="field">
+      <label for="comments" class="visually-hidden">Comments</label>
+      <textarea id="comments" name="comments" rows="11" maxlength="6000" data-comments-box {{ 'data-comments-follow' if comments_follow }}>{{ head.comments }}</textarea>
+      <p class="hint">Filled in for you from what is ticked above: a category's own comments where it has them, otherwise your usual comments. Change them here for this quote only, and they stay as you typed them. They print on the last page, one line each.</p>
+      <p class="hint" data-comments-changed hidden>
+        You changed these comments, so they no longer follow what is ticked.
+        <button type="button" class="btn btn-small" data-comments-reset>Fill in again from what is ticked</button>
+      </p>
+    </div>
+  </section>
+
+  <div class="form-actions">
+    <button class="btn btn-primary"
+      data-confirm="Save this quote?&#10;Quote #{number}&#10;{address}&#10;Total: {quote_total}"
+      data-confirm-label="Yes, save quote">Save quote</button>
+    <a class="btn" href="{{ '/quotes/' ~ quote.id if quote else '/quotes' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

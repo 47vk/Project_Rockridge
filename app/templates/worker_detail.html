@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/workers">Workers</a></p>
+    <h1>{{ w.name }}{% if not w.active %} <span class="tag tag-muted">Inactive</span>{% endif %}</h1>
+    <p class="lede">{{ w.day_rate_cents|money }} a day{% if w.phone %} · {{ w.phone }}{% endif %}</p>
+  </div>
+</div>
+
+<section class="stats" aria-label="Pay">
+  {{ m.figure('Earned', b.earned) }}
+  {{ m.figure('Paid', b.paid) }}
+  {{ m.figure('Paid ahead' if b.balance < 0 else 'Balance owed', b.balance|abs if b.balance < 0 else b.balance) }}
+</section>
+
+<section class="panel" id="payments">
+  <div class="panel-head"><h2>Pay {{ w.name }}</h2></div>
+  {{ m.payment_form('/workers/' ~ w.id ~ '/payments', 'Record payment', w.name) }}
+  {{ m.payments_table(payments, '/worker-payments') }}
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Days</h2>
+    <a href="/schedule">Open schedule</a>
+  </div>
+  {% if days %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Project</th><th>Day</th><th>Status</th><th class="num">Rate</th><th class="num">Pay</th></tr></thead>
+      <tbody>
+        {% for d in days %}
+        <tr class="{{ 'is-muted' if d.status != 'worked' }}">
+          <td><a href="/schedule?week={{ d.date.isoformat() }}">{{ d.date|dow }} {{ d.date|longdate }}</a></td>
+          <td>{% if d.project %}<a href="/project/{{ d.project_id }}">{{ d.project.name }}</a>{% else %}General{% endif %}</td>
+          <td>{{ d.day_label }}</td>
+          <td><span class="tag {{ 'tag-black' if d.status == 'worked' else 'tag-muted' }}">{{ d.status|capitalize }}</span></td>
+          <td class="num">{{ d.rate_cents|money }}</td>
+          <td class="num">{{ d.pay_cents|money }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No confirmed days yet. Confirm days on the schedule.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Edit worker</h2></div>
+  <form method="post" action="/workers/{{ w.id }}" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Name <input name="name" value="{{ w.name }}" maxlength="120" required></label>
+    <label>Phone <input name="phone" value="{{ w.phone }}" maxlength="40" inputmode="tel"></label>
+    <label>Day rate <input name="day_rate" value="{{ w.day_rate_cents|amount }}" inputmode="decimal" autocomplete="off" required></label>
+    <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if w.active }}> Active</label>
+    <button class="btn"
+      data-confirm="Save these details for {name}?&#10;Day rate was: {{ w.day_rate_cents|money }}&#10;Day rate now: {day_rate}&#10;Days already confirmed keep their old rate.">Save</button>
+  </form>
+  <p class="hint">A new day rate applies to days confirmed from now on. Days already confirmed keep the rate they were confirmed at.</p>
+</section>
+{% endblock %}

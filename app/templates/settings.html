@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">Setup</p>
+    <h1>Settings</h1>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Business</h2></div>
+  <form method="post" action="/settings/business" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Business name <input name="business_name" value="{{ business }}" maxlength="60" required></label>
+    <button class="btn">Save</button>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Quotes</h2></div>
+  <p>The company details, logo, usual comments, and the categories and items a quote is built from.</p>
+  <div class="actions actions-top">
+    <a class="btn" href="/settings/quotes">Open quote settings</a>
+  </div>
+</section>
+
+<section class="panel" id="categories">
+  <div class="panel-head"><h2>Expense categories</h2></div>
+  <ul class="rows">
+    {% for c in categories %}
+    <li>
+      <form method="post" action="/settings/categories/{{ c.id }}" class="form-row form-row-tight">
+        {{ m.csrf() }}
+        <label class="grow"><span class="visually-hidden">Category name</span><input name="name" value="{{ c.name }}" maxlength="60" required></label>
+        <label class="check"><input type="checkbox" name="archived" value="1" {{ 'checked' if c.archived }}> Archived</label>
+        <button class="btn btn-small">Save</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">An archived category stays on past expenses but is no longer offered on new ones.</p>
+  <form method="post" action="/settings/categories" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">New category <input name="name" maxlength="60" required></label>
+    <button class="btn btn-primary">Add category</button>
+  </form>
+</section>
+
+<section class="panel" id="password">
+  <div class="panel-head"><h2>Password</h2></div>
+  <form method="post" action="/settings/password" class="form-row">
+    {{ m.csrf() }}
+    <label>Current password <input type="password" name="current" autocomplete="current-password" required></label>
+    <label>New password <input type="password" name="new" autocomplete="new-password" minlength="{{ min_password }}" required></label>
+    <label>New password again <input type="password" name="confirm" autocomplete="new-password" minlength="{{ min_password }}" required></label>
+    <button class="btn">Change password</button>
+  </form>
+  <p class="hint">At least {{ min_password }} characters. Changing it logs out every other device.</p>
+</section>
+
+<section class="panel" id="backup">
+  <div class="panel-head"><h2>Backups</h2></div>
+  <dl class="facts">
+    <div>
+      <dt>Nightly backup</dt>
+      <dd>
+        {% if backup.nightly %}
+        Last made {{ backup.nightly.at|localtime }}
+        {% if backup.nightly.late %}<span class="tag tag-red">More than a day ago</span>{% endif %}
+        {% else %}
+        None recorded yet. It runs on the server every night once backups are set up there.
+        {% endif %}
+      </dd>
+    </div>
+    <div>
+      <dt>Last download</dt>
+      <dd>
+        {% if backup.downloaded %}{{ backup.downloaded|localtime }}{% else %}Never{% endif %}
+        {% if backup.download_due %}<span class="tag tag-red">Download one now</span>{% endif %}
+      </dd>
+    </div>
+  </dl>
+  <p class="hint">A download is a complete copy made at that moment: the database, uploaded files, and spreadsheets of every expense, work day and payment. Keep one copy on the laptop and one on a pendrive stored somewhere else, and take a new one at least every {{ backup.remind_days }} days.</p>
+
+  {% if backup.has_password %}
+  <form method="post" action="/settings/backup/download" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Your login password <input type="password" name="current" autocomplete="current-password" required></label>
+    <button class="btn btn-primary">Download full backup</button>
+  </form>
+  <p class="hint">The file is a zip that opens with your backup password, using 7-Zip on Windows or Keka on a Mac. Windows' own zip viewer cannot open it.</p>
+  {% else %}
+  <p class="callout">Set a backup password below before the first download. It is what opens the downloaded file.</p>
+  {% endif %}
+
+  <details class="tpl-comments" {{ 'open' if not backup.has_password }}>
+    <summary>{{ 'Change the backup password' if backup.has_password else 'Set the backup password' }}</summary>
+    <form method="post" action="/settings/backup/password" class="form-row">
+      {{ m.csrf() }}
+      <label>Your login password <input type="password" name="current" autocomplete="current-password" required></label>
+      <label>Backup password <input type="password" name="new" autocomplete="new-password" minlength="{{ backup.min_password }}" required></label>
+      <label>Backup password again <input type="password" name="confirm" autocomplete="new-password" minlength="{{ backup.min_password }}" required></label>
+      <button class="btn">Save backup password</button>
+    </form>
+    <p class="hint">At least {{ backup.min_password }} characters, and different from your login password. Keep it in your password manager: a backup made with it can only be opened with it, even after you change it here.</p>
+  </details>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Active sessions</h2></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Device</th><th>Address</th><th>Browser</th><th>Last seen (UTC)</th></tr></thead>
+      <tbody>
+        {% for s in sessions %}
+        <tr>
+          <td>{{ s.device or 'Unknown' }}{% if s.id_hash == current_hash %} <span class="tag tag-black">This one</span>{% endif %}</td>
+          <td>{{ s.ip }}</td>
+          <td class="clip">{{ s.user_agent }}</td>
+          <td>{{ s.last_seen.strftime('%b %d, %H:%M') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="/settings/logout-all">
+    {{ m.csrf() }}
+    <button class="btn" data-confirm="Log out of every device, including this one?">Log out everywhere</button>
+  </form>
+</section>
+{% endblock %}

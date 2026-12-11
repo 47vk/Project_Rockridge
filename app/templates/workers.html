@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">Labour</p>
+    <h1>Workers</h1>
+    <p class="lede">Owed to workers in total: <b>{{ total_owed|money }}</b></p>
+  </div>
+  <div class="actions"><a class="btn" href="/schedule">Open schedule</a></div>
+</div>
+
+{% if workers %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Worker</th><th>Phone</th><th class="num">Day rate</th><th class="num">Earned</th><th class="num">Paid</th><th class="num">Balance owed</th></tr>
+    </thead>
+    <tbody>
+      {% for w in workers %}
+      {% set b = balances[w.id] %}
+      <tr class="{{ 'is-done' if not w.active }}">
+        <td><a class="row-link" href="/workers/{{ w.id }}">{{ w.name }}</a>{% if not w.active %} <span class="tag tag-muted">Inactive</span>{% endif %}</td>
+        <td>{{ w.phone }}</td>
+        <td class="num">{{ w.day_rate_cents|money }}</td>
+        <td class="num">{{ b.earned|money }}</td>
+        <td class="num">{{ b.paid|money }}</td>
+        <td class="num">{{ b.balance|money }}{% if b.balance < 0 %}<span class="sub">paid ahead</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">No workers yet. Add the first one below.</p>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Add a worker</h2></div>
+  <form method="post" action="/workers" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Name <input name="name" maxlength="120" required></label>
+    <label>Phone <input name="phone" maxlength="40" inputmode="tel"></label>
+    <label>Day rate <input name="day_rate" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
+    <button class="btn btn-primary"
+      data-confirm="Add this worker?&#10;Name: {name}&#10;Day rate: {day_rate}"
+      data-confirm-label="Yes, add">Add worker</button>
+  </form>
+</section>
+{% endblock %}

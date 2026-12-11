@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">{{ today|dow }}, {{ today|longdate }}</p>
+    <h1>Home</h1>
+  </div>
+  <div class="actions">
+    <a class="btn btn-dark" href="/payments/new">Add client payment</a>
+    <a class="btn btn-primary" href="/expenses/new?next=/">Add expense</a>
+  </div>
+</div>
+
+<section class="tiles" aria-label="Sections">
+  {% for key in ['fence', 'other'] %}
+  <a class="tile" href="/projects/{{ key }}">
+    <span class="tile-title">{{ SECTIONS[key] }}</span>
+    <span class="tile-meta">{{ cards[key].active }} active · {{ cards[key].done }} done</span>
+    <span class="tile-go">Open</span>
+  </a>
+  {% endfor %}
+</section>
+
+{% if unconfirmed %}
+<a class="notice" href="/schedule?week={{ unconfirmed_week.isoformat() }}">
+  <strong>{{ unconfirmed }} past work day{{ 's' if unconfirmed != 1 }} not confirmed.</strong>
+  Confirm them so pay owed is correct.
+</a>
+{% endif %}
+
+<section class="panel" id="clients">
+  <div class="panel-head">
+    <h2>Client payments</h2>
+    <a href="/payments/new">Add client payment</a>
+  </div>
+  <div class="clients">
+    <div class="hero">
+      <span class="hero-label">Received from clients so far</span>
+      <span class="hero-value">{{ clients.received|money }}</span>
+      {% if clients.agreed %}
+      {{ m.meter(clients.received, clients.agreed, 'All projects') }}
+      <span class="hero-sub"><b>{{ (100 * clients.received / clients.agreed)|round|int }}%</b> of everything agreed</span>
+      {% endif %}
+    </div>
+    <div class="stats stats-2">
+      {{ m.stat('Agreed, all projects', clients.agreed) }}
+      {{ m.stat('Still owed by clients', clients.owed) }}
+    </div>
+  </div>
+
+  {% if client_rows %}
+  <p class="group-label">By project</p>
+  <ul class="meter-list">
+    {% for row in client_rows %}
+    <li>
+      <a class="meter-row" href="/project/{{ row.p.id }}/finance">
+        <span class="meter-name">
+          <strong>{{ row.p.name }}</strong>
+          <span>{{ SECTIONS[row.p.section] }}{% if row.p.customer_name %} · {{ row.p.customer_name }}{% endif %}</span>
+        </span>
+        {% if row.t.price %}
+        {{ m.meter(row.t.received, row.t.price, row.p.name) }}
+        {% else %}
+        <span class="hint">No agreed price yet</span>
+        {% endif %}
+        <span class="meter-figs">
+          <b>{{ row.t.received|money }}</b>
+          <span>{% if row.t.price is not none %}of {{ row.t.price|money }} · {{ row.t.owes|money }} owed{% else %}received{% endif %}</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="empty">No projects yet. Start one under Fences or Other projects.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>What you owe</h2></div>
+  <div class="stats stats-2">
+    {{ m.stat('To workers', owed_workers, href='/workers') }}
+    {{ m.stat('To suppliers', owed_suppliers, href='/suppliers') }}
+  </div>
+</section>
+
+<div class="cols">
+  <section class="panel" id="crew">
+    <div class="panel-head">
+      <h2>Today's crew</h2>
+      <a href="/schedule">Open schedule</a>
+    </div>
+    {% if crew %}
+    <ul class="crew">
+      {% for e in crew %}
+      <li class="crew-row crew-{{ e.status }}">
+        <div class="crew-who">
+          <strong>{{ e.worker.name }}</strong>
+          <span>
+            {{ e.project.name if e.project else 'General' }} ·
+            {% if e.status == 'worked' %}{{ e.day_label }}, {{ e.pay_cents|money }}{% elif e.status == 'absent' %}Absent{% else %}Not confirmed yet{% endif %}
+          </span>
+        </div>
+        <form method="post" action="/schedule/day/{{ e.id }}" data-swap="#crew" class="seg">
+          {{ m.csrf() }}
+          <input type="hidden" name="next" value="/">
+          {% set rate = e.rate_cents if e.rate_cents is not none else e.worker.day_rate_cents %}
+          {% set who = e.worker.name ~ ', today, ' ~ (e.project.name if e.project else 'General') %}
+          <button name="action" value="full" class="{{ 'on' if e.status == 'worked' and e.half_days == 2 }}"
+            data-confirm="Confirm a full day worked?&#10;{{ who }}&#10;Pay: {{ rate|money }}" data-confirm-label="Yes, full day">Full day</button>
+          <button name="action" value="half" class="{{ 'on' if e.status == 'worked' and e.half_days == 1 }}"
+            data-confirm="Confirm a half day worked?&#10;{{ who }}&#10;Pay: {{ ((rate + 1) // 2)|money }}" data-confirm-label="Yes, half day">Half day</button>
+          <button name="action" value="absent" class="{{ 'on' if e.status == 'absent' }}"
+            data-confirm="Mark as absent?&#10;{{ who }}&#10;No pay for this day." data-confirm-label="Yes, absent">Absent</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Nobody is scheduled today.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Latest expenses</h2>
+      <a href="/expenses">All expenses</a>
+    </div>
+    {% if recent %}
+    <div class="table-wrap">
+      <table class="table table-tight">
+        <tbody>
+          {% for e in recent %}
+          <tr>
+            <td>
+              <a href="/expenses/{{ e.id }}/edit?next=/">{{ e.description or e.category.name }}</a>
+              <span class="sub">{{ e.date|shortdate }} · {{ e.project.name if e.project else 'General' }}{% if e.supplier %} · {{ e.supplier.name }}{% endif %}</span>
+            </td>
+            <td class="num">{{ e.amount_cents|money }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="hint"><a href="/expenses?scope=general">General expenses</a> that belong to no project</p>
+    {% else %}
+    <p class="empty">No expenses yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

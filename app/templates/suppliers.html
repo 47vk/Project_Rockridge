@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">Accounts</p>
+    <h1>Suppliers</h1>
+    <p class="lede">Owed to suppliers in total: <b>{{ total_owed|money }}</b></p>
+  </div>
+</div>
+
+{% if suppliers %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Supplier</th><th>Phone</th><th class="num">Bought on account</th><th class="num">Paid</th><th class="num">Balance owed</th></tr>
+    </thead>
+    <tbody>
+      {% for s in suppliers %}
+      {% set b = balances[s.id] %}
+      <tr class="{{ 'is-done' if s.archived }}">
+        <td><a class="row-link" href="/suppliers/{{ s.id }}">{{ s.name }}</a>{% if s.archived %} <span class="tag tag-muted">Archived</span>{% endif %}</td>
+        <td>{{ s.phone }}</td>
+        <td class="num">{{ b.purchased|money }}</td>
+        <td class="num">{{ b.paid|money }}</td>
+        <td class="num">{{ b.balance|money }}{% if b.balance < 0 %}<span class="sub">in credit</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">No suppliers yet. Add the first one below, or type a new name on an expense.</p>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Add a supplier</h2></div>
+  <form method="post" action="/suppliers" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Name <input name="name" maxlength="120" required></label>
+    <label>Phone <input name="phone" maxlength="40" inputmode="tel"></label>
+    <label class="grow">Note <input name="note" maxlength="500"></label>
+    <button class="btn btn-primary">Add supplier</button>
+  </form>
+</section>
+{% endblock %}

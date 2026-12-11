@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "_project_head.html" %}
+
+<div class="finance">
+  <div class="hero">
+    <span class="hero-label">Received from the client</span>
+    <span class="hero-value">{{ t.received|money }}</span>
+    {% if t.price is not none %}
+    {{ m.meter(t.received, t.price, p.name) }}
+    <span class="hero-sub">
+      of <b>{{ t.price|money }}</b> agreed ·
+      {% if t.owes >= 0 %}<b>{{ t.owes|money }}</b> still owed{% else %}<b>{{ (-t.owes)|money }}</b> more than agreed{% endif %}
+    </span>
+    {% else %}
+    <span class="hero-sub">No agreed price has been set for this project yet.</span>
+    {% endif %}
+    <details class="inline">
+      <summary>{{ 'Change the agreed price' if t.price is not none else 'Set the agreed price' }}</summary>
+      <form method="post" action="/project/{{ p.id }}/price">
+        {{ m.csrf() }}
+        <input name="price" value="{{ t.price|amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Agreed price" required>
+        <button class="btn btn-small"
+          data-confirm="Change the agreed price for {{ p.name }}?&#10;Was: {{ t.price|money if t.price is not none else 'not set' }}&#10;Now: {price}"
+          data-confirm-label="Yes, change it">Save</button>
+      </form>
+    </details>
+  </div>
+
+  <form method="post" action="/project/{{ p.id }}/payments" class="pay-form" id="add-payment">
+    <h2>Add a payment from the client</h2>
+    {{ m.csrf() }}
+    <input type="hidden" name="form_token" value="{{ new_form_token() }}">
+    <div class="field">
+      <label for="amount">Amount received</label>
+      <input class="amount-input" id="amount" name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <label for="date">Date</label>
+        <input id="date" name="date" type="date" value="{{ today.isoformat() }}" required>
+      </div>
+      <div class="field">
+        <label for="method">How it was paid</label>
+        <select id="method" name="method">
+          <option value="">Not set</option>
+          {% for key, label in METHODS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label for="note">Note</label>
+      <textarea id="note" name="note" rows="2" maxlength="500" placeholder="Deposit, cheque number, what it covers"></textarea>
+    </div>
+    <button class="btn btn-primary btn-block"
+      data-confirm="Add this payment from the client?&#10;Project: {{ p.name }}&#10;Amount: {amount}&#10;Date: {date}"
+      data-confirm-label="Yes, add it">Add payment</button>
+  </form>
+</div>
+
+<section class="panel" id="payments">
+  <div class="panel-head">
+    <h2>Payments received <span class="count">{{ rows|rejectattr('p.voided_at')|list|length }}</span></h2>
+  </div>
+  {% if rows %}
+  <ol class="pay-list">
+    {% for row in rows %}
+    {% set pay = row.p %}
+    <li class="{{ 'pay-void' if pay.voided_at }}">
+      <div class="pay-date">{{ pay.date|longdate }}</div>
+      <div>
+        <span class="pay-amount">{{ pay.amount_cents|money }}</span>
+        {%- if pay.method %}<span class="pay-method">{{ METHOD_LABELS[pay.method] }}</span>{% endif %}
+        {% if pay.voided_at %}<span class="tag tag-muted">Void</span>{% endif %}
+        <p class="pay-note {{ 'pay-note-empty' if not pay.note }}">{{ pay.note or 'No note' }}</p>
+
+        {{ m.edit_history(pay) }}
+
+        {% if pay.voided_at %}
+        <p class="hint">Voided: {{ pay.void_reason }}</p>
+        {% else %}
+        <div class="pay-tools">
+          <a href="/customer-payments/{{ pay.id }}/edit">Change amount or date</a>
+          <details class="inline">
+            <summary>{{ 'Edit note' if pay.note else 'Add a note' }}</summary>
+            <form method="post" action="/customer-payments/{{ pay.id }}/note">
+              {{ m.csrf() }}
+              <input name="note" value="{{ pay.note }}" maxlength="500" aria-label="Note for this payment">
+              <button class="btn btn-small">Save</button>
+            </form>
+          </details>
+          {{ m.void_form('/customer-payments/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
+        </div>
+        {% endif %}
+      </div>
+      <div class="pay-running">{% if not pay.voided_at %}Total received<b>{{ row.running|money }}</b>{% endif %}</div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="empty">No payments from the client yet. Add the first one above.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>How the project stands</h2></div>
+  <table class="sum-table">
+    <tbody>
+      <tr><td>Agreed price</td><td class="num">{{ t.price|money }}</td></tr>
+      <tr><td>Expenses</td><td class="num">{{ (-t.expenses)|money if t.expenses else t.expenses|money }}</td></tr>
+      <tr><td>Labour</td><td class="num">{{ (-t.labour)|money if t.labour else t.labour|money }}</td></tr>
+      <tr><td>Profit so far</td><td class="num">{{ t.profit|money }}</td></tr>
+    </tbody>
+  </table>
+  <p class="hint">Profit so far is the agreed price minus what has been spent. It does not depend on how much the client has paid yet.</p>
+</section>
+{% endblock %}

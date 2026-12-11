@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block content %}
+<div id="schedule">
+  <div class="page-head">
+    <div>
+      <p class="crumb">Labour schedule</p>
+      <h1>{{ days[0]|shortdate }} – {{ days[6]|longdate }}</h1>
+      <p class="lede"><b>{{ '%g'|format(week_days) }}</b> day{{ 's' if week_days != 1 }} worked · <b>{{ week_pay|money }}</b> pay this week</p>
+    </div>
+    <div class="actions">
+      <a class="btn" href="/schedule?week={{ prev_week.isoformat() }}" aria-label="Previous week">← Prev</a>
+      {% if monday != this_week %}<a class="btn" href="/schedule?week={{ this_week.isoformat() }}">This week</a>{% endif %}
+      <a class="btn" href="/schedule?week={{ next_week.isoformat() }}" aria-label="Next week">Next →</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <form method="post" action="/schedule/copy" data-swap="#schedule">
+      {{ m.csrf() }}
+      <input type="hidden" name="week" value="{{ monday.isoformat() }}">
+      <button class="btn">Copy last week</button>
+    </form>
+    <form method="post" action="/schedule/confirm" data-swap="#schedule">
+      {{ m.csrf() }}
+      <input type="hidden" name="week" value="{{ monday.isoformat() }}">
+      <button class="btn {{ 'btn-primary' if to_confirm }}" {{ 'disabled' if not to_confirm }}
+        data-confirm="Confirm {{ to_confirm }} planned day{{ 's' if to_confirm != 1 }} as worked?&#10;Each is confirmed at the length it was planned, and its pay is added to what the worker is owed."
+        data-confirm-label="Yes, confirm">Confirm {{ to_confirm or '' }} planned day{{ 's' if to_confirm != 1 }} as worked</button>
+    </form>
+  </div>
+
+  {% if workers %}
+  <div class="table-wrap">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th scope="col">Worker</th>
+          {% for d in days %}
+          <th scope="col" class="{{ 'is-today' if d == today }} {{ 'is-weekend' if d.weekday() >= 5 }}">{{ d|dow }}<span>{{ d|shortdate }}</span></th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in workers %}
+        <tr>
+          <th scope="row">
+            <a href="/workers/{{ w.id }}">{{ w.name }}</a>
+            <span>{{ w.day_rate_cents|money }} / day</span>
+          </th>
+          {% for d in days %}
+          <td class="{{ 'is-today' if d == today }} {{ 'is-weekend' if d.weekday() >= 5 }}">
+            {% for e in cells.get((w.id, d), []) %}
+            <div class="entry entry-{{ e.status }}">
+              <span class="entry-name">{{ e.project.name if e.project else 'General' }}</span>
+              <span class="entry-meta">
+                {% if e.status == 'worked' %}{{ e.day_label }} · {{ e.pay_cents|money }}
+                {% elif e.status == 'absent' %}Absent
+                {% else %}Planned · {{ e.day_label }}{% endif %}
+              </span>
+              <form method="post" action="/schedule/day/{{ e.id }}" data-swap="#schedule" class="seg seg-small">
+                {{ m.csrf() }}
+                {# Highlight what is settled: the confirmed length for a day that has come,
+                   the planned length for a day still ahead. #}
+                {% set settled = e.status == 'worked' or (d > today and e.status == 'planned') %}
+                {% set on_full = settled and e.half_days == 2 %}
+                {% set on_half = settled and e.half_days == 1 %}
+                {# A day that has come sets pay when it is confirmed, so those buttons ask first.
+                   Planning a day still ahead involves no money and saves at once. #}
+                {% set rate = e.rate_cents if e.rate_cents is not none else w.day_rate_cents %}
+                {% set who = w.name ~ ', ' ~ d|dow ~ ' ' ~ d|shortdate ~ ', ' ~ (e.project.name if e.project else 'General') %}
+                {% if d > today %}
+                <button name="action" value="full" class="{{ 'on' if on_full }}" title="Plan a full day">Full</button>
+                <button name="action" value="half" class="{{ 'on' if on_half }}" title="Plan a half day">Half</button>
+                {% else %}
+                <button name="action" value="full" class="{{ 'on' if on_full }}" title="Worked a full day"
+                  data-confirm="Confirm a full day worked?&#10;{{ who }}&#10;Pay: {{ rate|money }}" data-confirm-label="Yes, full day">Full</button>
+                <button name="action" value="half" class="{{ 'on' if on_half }}" title="Worked a half day"
+                  data-confirm="Confirm a half day worked?&#10;{{ who }}&#10;Pay: {{ ((rate + 1) // 2)|money }}" data-confirm-label="Yes, half day">Half</button>
+                <button name="action" value="absent" class="{{ 'on' if e.status == 'absent' }}" title="Did not work"
+                  data-confirm="Mark as absent?&#10;{{ who }}&#10;No pay for this day." data-confirm-label="Yes, absent">Abs</button>
+                {% endif %}
+                {% if e.status == 'worked' or e.status == 'absent' %}
+                <button name="action" value="undo" title="Back to planned"
+                  data-confirm="Put this day back to planned?&#10;{{ who }}&#10;Its pay is removed until the day is confirmed again." data-confirm-label="Yes, undo">Undo</button>
+                {% endif %}
+                {% if e.status != 'worked' %}
+                <button name="action" value="remove" title="Remove from schedule" aria-label="Remove">×</button>
+                {% endif %}
+              </form>
+            </div>
+            {% endfor %}
+            {% if w.active and used.get((w.id, d), 0) < 2 %}
+            <form method="post" action="/schedule/cell" data-swap="#schedule" class="cell-add">
+              {{ m.csrf() }}
+              <input type="hidden" name="worker_id" value="{{ w.id }}">
+              <input type="hidden" name="date" value="{{ d.isoformat() }}">
+              <select name="project_id" data-autosubmit aria-label="Assign {{ w.name }} on {{ d|dow }} {{ d|shortdate }}">
+                <option value="" selected disabled>+ Assign</option>
+                <option value="general">General</option>
+                {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+              </select>
+              <button class="btn btn-small no-js-only">Add</button>
+            </form>
+            {% endif %}
+          </td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Add workers first. <a href="/workers">Go to Workers.</a></p>
+  {% endif %}
+</div>
+
+{% if workers %}
+<section class="panel">
+  <div class="panel-head"><h2>Assign a run of days</h2></div>
+  <form method="post" action="/schedule/plan" class="form-row">
+    {{ m.csrf() }}
+    <label>Worker
+      <select name="worker_id" required>
+        {% for w in workers if w.active %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Project
+      <select name="project_id">
+        <option value="general">General</option>
+        {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>First day <input type="date" name="date_from" value="{{ monday.isoformat() }}" required></label>
+    <label>Last day <input type="date" name="date_to" value="{{ days[4].isoformat() }}"></label>
+    <label class="check"><input type="checkbox" name="weekends" value="1"> Include weekends</label>
+    <button class="btn btn-primary">Assign</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

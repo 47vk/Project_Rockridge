@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "_project_head.html" %}
+
+<div class="panel-head">
+  <h2>Expenses <span class="count">{{ t.expenses|money }}</span></h2>
+  <a href="/expenses/new?project_id={{ p.id }}">Add expense</a>
+</div>
+
+{% if by_category %}
+<ul class="chips">
+  {% for name, cents in by_category %}<li><span>{{ name }}</span><b>{{ cents|money }}</b></li>{% endfor %}
+</ul>
+{% endif %}
+
+{% if expenses %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Date</th><th>What</th><th>Supplier</th>
+        {% if p.is_multiple %}<th>House</th>{% endif %}
+        <th class="num">Amount</th><th>Paid</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in expenses %}
+      <tr class="{{ 'is-void' if e.is_void }}">
+        <td>{{ e.date|longdate }}</td>
+        <td>
+          {{ e.description or e.category.name }}
+          {% if e.amount_cents < 0 %}<span class="tag">Return</span>{% endif %}
+          {% if e.is_void %}<span class="tag">Void</span> {{ e.void_reason }}{% endif %}
+          {% if e.description %}<span class="sub">{{ e.category.name }}</span>{% endif %}
+          {{ m.expense_history(e) }}
+        </td>
+        <td>{% if e.supplier %}<a href="/suppliers/{{ e.supplier_id }}">{{ e.supplier.name }}</a>{% endif %}</td>
+        {% if p.is_multiple %}<td>{{ e.house.house_number if e.house else 'All' }}</td>{% endif %}
+        <td class="num">{{ e.amount_cents|money }}</td>
+        <td>{% if e.pay_status == 'on_account' %}<span class="tag tag-red">On account</span>{% else %}{{ METHOD_LABELS.get(e.method, 'Paid') }}{% endif %}</td>
+        <td class="row-actions">
+          {% if not e.is_void %}
+          <a href="/expenses/{{ e.id }}/edit?next=/project/{{ p.id }}/expenses">Edit</a>
+          {{ m.void_form('/expenses/' ~ e.id ~ '/void', '/project/' ~ p.id ~ '/expenses', what='expense of ' ~ e.amount_cents|money) }}
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">No expenses on this project yet. <a href="/expenses/new?project_id={{ p.id }}">Add the first one.</a></p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,391 @@
+// Ridge Finance: the whole front-end script. First-party, no libraries.
+// It does three things: asks before anything that changes money is saved, updates
+// part of a page without a full reload, and tidies the expense form.
+(function () {
+  "use strict";
+
+  document.documentElement.classList.add("js");
+
+  // ---------- 1. "Are you sure?" before every money entry ----------
+  // A submit button (or its form) marked data-confirm="..." opens a dialog first.
+  // {name} in the text is replaced by what is typed in the field of that name, so
+  // the dialog shows the actual amount about to be saved.
+
+  var MONEY_FIELDS = { amount: 1, price: 1, day_rate: 1 };
+  var DATE_FIELDS = { date: 1, date_from: 1, date_to: 1 };
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function asMoney(text) {
+    var cleaned = String(text || "").replace(/[$,\s]/g, "");
+    if (!cleaned) return "not set";
+    if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return '"' + text + '"';
+    return "$" + Number(cleaned).toLocaleString("en-CA", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+  }
+
+  function asDate(value) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || "");
+    return m ? MONTHS[+m[2] - 1] + " " + +m[3] + ", " + m[1] : (value || "not set");
+  }
+
+  function fieldText(form, name) {
+    var el = form.elements.namedItem(name);
+    if (!el) return "";
+    if (el.tagName === "SELECT") {
+      if (el.closest("[hidden]")) return "not applicable"; // e.g. House, on a one-house project
+      var option = el.selectedOptions[0];
+      return option ? option.textContent.trim() : "";
+    }
+    var value = String(el.value || "").trim();
+    if (MONEY_FIELDS[name]) return asMoney(value);
+    if (DATE_FIELDS[name]) return asDate(value);
+    return value || "none";
+  }
+
+  function fill(template, form) {
+    return template.replace(/\{(\w+)\}/g, function (_, name) { return fieldText(form, name); });
+  }
+
+  var dialog = document.getElementById("confirm");
+  var pending = null;
+
+  function ask(message, label, onYes) {
+    if (!dialog || typeof dialog.showModal !== "function") {
+      if (window.confirm(message)) onYes();
+      return;
+    }
+    var lines = message.split("\n");
+    dialog.querySelector("[data-confirm-title]").textContent = lines[0];
+    dialog.querySelector("[data-confirm-text]").textContent = lines.slice(1).join("\n");
+    dialog.querySelector("[data-confirm-yes]").textContent = label || "Yes, save";
+    pending = onYes;
+    dialog.showModal();
+    // Focus starts on Cancel, so a stray Enter or tap never confirms.
+    dialog.querySelector("[data-confirm-no]").focus();
+  }
+
+  if (dialog) {
+    dialog.addEventListener("click", function (event) {
+      var yes = event.target.closest("[data-confirm-yes]");
+      var no = event.target.closest("[data-confirm-no]") || event.target === dialog; // or the backdrop
+      if (!yes && !no) return;
+      var go = yes ? pending : null;
+      pending = null;
+      dialog.close();
+      if (go) go();
+    });
+    dialog.addEventListener("cancel", function () { pending = null; }); // Esc
+  }
+
+  // ---------- 2. Update part of the page without reloading ----------
+  // Forms marked data-swap="#id" post in the background and replace just that
+  // part of the page (plus the message bar) with the server's fresh version.
+
+  var busy = false;
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!(form instanceof HTMLFormElement)) return;
+    var submitter = event.submitter || null;
+
+    var question = (submitter && submitter.getAttribute("data-confirm")) || form.getAttribute("data-confirm");
+    if (question && !form.__confirmed) {
+      event.preventDefault();
+      ask(fill(question, form), submitter && submitter.getAttribute("data-confirm-label"), function () {
+        form.__confirmed = true;
+        if (form.requestSubmit) form.requestSubmit(submitter || undefined);
+        else HTMLFormElement.prototype.submit.call(form);
+      });
+      return;
+    }
+    form.__confirmed = false;
+
+    var selector = form.getAttribute("data-swap");
+    if (!selector || !window.fetch || !window.DOMParser) return;
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+
+    var body = new URLSearchParams(new FormData(form));
+    if (submitter && submitter.name) body.set(submitter.name, submitter.value);
+    var scrollers = Array.prototype.map.call(
+      document.querySelectorAll(selector + " .table-wrap"),
+      function (el) { return el.scrollLeft; }
+    );
+
+    // getAttribute, not form.action: these forms have buttons named "action", and a
+    // control's name shadows the form property of the same name.
+    fetch(form.getAttribute("action"), { method: "POST", body: body, credentials: "same-origin" })
+      .then(function (response) {
+        return response.text().then(function (html) {
+          var fresh = new DOMParser().parseFromString(html, "text/html");
+          var next = fresh.querySelector(selector);
+          var current = document.querySelector(selector);
+          if (!response.ok || !next || !current) {
+            // Logged out, or an unexpected page: go there properly.
+            window.location.href = response.url;
+            return;
+          }
+          current.replaceWith(next);
+          var flashNow = document.getElementById("flash");
+          var flashNext = fresh.getElementById("flash");
+          if (flashNow && flashNext) flashNow.replaceWith(flashNext);
+          Array.prototype.forEach.call(
+            document.querySelectorAll(selector + " .table-wrap"),
+            function (el, i) { el.scrollLeft = scrollers[i] || 0; }
+          );
+        });
+      })
+      .catch(function () { HTMLFormElement.prototype.submit.call(form); })
+      .then(function () { busy = false; });
+  });
+
+  // Selects marked data-autosubmit send their form as soon as a choice is made.
+  document.addEventListener("change", function (event) {
+    var el = event.target;
+    if (el.matches && el.matches("select[data-autosubmit]") && el.value) {
+      el.form.requestSubmit();
+    }
+    if (el.matches && el.matches("[data-project-select]")) syncHouses();
+  });
+
+  // ---------- 3. Expense form ----------
+  // Offer only the chosen project's houses, and hide the field entirely unless
+  // that project has several houses.
+  function syncHouses() {
+    var project = document.querySelector("[data-project-select]");
+    var field = document.querySelector("[data-house-field]");
+    if (!project || !field) return;
+    var select = field.querySelector("select");
+    var any = false;
+    Array.prototype.forEach.call(select.querySelectorAll("optgroup"), function (group) {
+      var match = group.getAttribute("data-project") === project.value;
+      group.hidden = !match;
+      group.disabled = !match;
+      if (match) any = true;
+    });
+    if (select.selectedOptions[0] && select.selectedOptions[0].parentElement.disabled) {
+      select.value = "";
+    }
+    field.hidden = !any;
+    // On the client-payment form a house must be chosen whenever the project has houses.
+    if (field.hasAttribute("data-required-when-shown")) select.required = any;
+  }
+  syncHouses();
+
+  // Arriving at /finance#house-12 (after saving a payment for that house) opens its row.
+  function openTargetHouse() {
+    if (!/^#house-\d+$/.test(window.location.hash)) return;
+    var details = document.querySelector(window.location.hash + " .house-details");
+    if (details) details.open = true;
+  }
+  openTargetHouse();
+  window.addEventListener("hashchange", openTargetHouse);
+
+  document.addEventListener("click", function (event) {
+    if (event.target.closest && event.target.closest("[data-print]")) window.print();
+  });
+
+  // ---------- 4. Quote form: show the ticked sections and add everything up ----------
+  // The server works the totals out again when the quote is saved; this is so the
+  // owner sees them while typing.
+
+  var quoteForm = document.querySelector("[data-quote]");
+
+  function toNumber(text) {
+    var cleaned = String(text || "").replace(/[$,\s]/g, "");
+    return /^(\d+(\.\d*)?|\.\d+)$/.test(cleaned) ? Number(cleaned) : NaN;
+  }
+
+  function centsText(cents) {
+    return "$" + (cents / 100).toLocaleString("en-CA", {
+      minimumFractionDigits: 2, maximumFractionDigits: 2
+    });
+  }
+
+  function recalcQuote() {
+    var grand = 0;
+    var summary = [];
+    Array.prototype.forEach.call(quoteForm.querySelectorAll("[data-section]"), function (section) {
+      var key = section.getAttribute("data-section");
+      var toggle = quoteForm.querySelector('[data-section-toggle="' + key + '"]');
+      var selected = !!(toggle && toggle.checked);
+      section.hidden = !selected;
+
+      var subtotal = 0;
+      var amount = section.querySelector("[data-amount]");
+      if (amount) {
+        var figure = toNumber(amount.value);
+        subtotal = isNaN(figure) ? 0 : Math.round(figure * 100);
+      }
+      Array.prototype.forEach.call(section.querySelectorAll("[data-line]"), function (row) {
+        var qty = toNumber(row.querySelector("[data-qty]").value);
+        var priceText = row.querySelector("[data-price]").value;
+        var price = priceText.trim() === "" ? 0 : toNumber(priceText);
+        var cell = row.querySelector("[data-line-total]");
+        if (isNaN(qty) || qty <= 0 || isNaN(price)) {
+          cell.textContent = "—";
+          cell.classList.remove("is-red");
+          return;
+        }
+        // Same rounding as the server: whole cents, half up.
+        var total = Math.floor((Math.round(qty * 100) * Math.round(price * 100) + 50) / 100);
+        cell.textContent = centsText(total);
+        cell.classList.toggle("is-red", price === 0);
+        subtotal += total;
+      });
+      var out = section.querySelector("[data-subtotal]");
+      if (out) out.textContent = centsText(subtotal);
+      if (selected) {
+        grand += subtotal;
+        summary.push([section.getAttribute("data-name"), subtotal]);
+      }
+    });
+
+    var rows = quoteForm.querySelector("[data-summary-rows]");
+    rows.textContent = "";
+    if (!summary.length) {
+      var empty = rows.insertRow();
+      var only = empty.insertCell();
+      only.colSpan = 2;
+      only.className = "empty";
+      only.textContent = "Tick a part of the job above to start.";
+    }
+    summary.forEach(function (entry) {
+      var row = rows.insertRow();
+      row.insertCell().textContent = entry[0];
+      var money = row.insertCell();
+      money.className = "num";
+      money.textContent = centsText(entry[1]);
+    });
+    // HST: added only when the box is ticked, at the rate the page was given.
+    var taxBox = quoteForm.querySelector("[data-add-tax]");
+    var withTax = !!(taxBox && taxBox.checked);
+    var rate = Number(quoteForm.getAttribute("data-tax-bp")) || 0;
+    var tax = withTax ? Math.floor((grand * rate + 5000) / 10000) : 0;
+    Array.prototype.forEach.call(quoteForm.querySelectorAll("[data-tax-row]"), function (row) {
+      row.hidden = !withTax;
+    });
+    quoteForm.querySelector("[data-subtotal-all]").textContent = centsText(grand);
+    quoteForm.querySelector("[data-tax-amount]").textContent = centsText(tax);
+    quoteForm.querySelector("[data-total-label]").textContent =
+      withTax ? "Total, HST included" : quoteForm.getAttribute("data-note");
+    quoteForm.querySelector("[data-grand-total]").textContent = centsText(grand + tax);
+    quoteForm.querySelector("[data-grand-total-field]").value =
+      centsText(grand + tax) + (withTax ? " including HST" : " (HST not included)");
+  }
+
+  function addQuoteRow(button) {
+    var body = button.closest("[data-section]").querySelector("[data-rows]");
+    var key = body.getAttribute("data-key");
+    var index = body.querySelectorAll("[data-line]").length;
+    var row = body.insertRow();
+    row.setAttribute("data-line", "");
+    [["desc", "Description", "Another item", null],
+     ["qty", "Quantity", "", "data-qty"],
+     ["price", "Unit price", "0.00", "data-price"]].forEach(function (spec) {
+      var input = document.createElement("input");
+      input.name = spec[0] + "_" + key + "_" + index;
+      input.setAttribute("aria-label", spec[1]);
+      if (spec[2]) input.placeholder = spec[2];
+      if (spec[3]) {
+        input.setAttribute(spec[3], "");
+        input.inputMode = "decimal";
+        input.autocomplete = "off";
+      } else {
+        input.maxLength = 400;
+      }
+      row.insertCell().appendChild(input);
+    });
+    var total = row.insertCell();
+    total.className = "num";
+    total.setAttribute("data-line-total", "");
+    total.textContent = "—";
+    row.querySelector("input").focus();
+  }
+
+  // The comments box follows the ticked categories: each one's own comments where it
+  // has them, otherwise the usual comments. Joined lists are numbered again from 1 and
+  // a comment they share appears once (the same rule as combine_comments on the server).
+  // Once the owner types in the box, it is left alone.
+
+  var commentsBox = quoteForm && quoteForm.querySelector("[data-comments-box]");
+  var commentsFollow = false; // true while the box still holds what was filled in for the owner
+
+  function commentsForTicked() {
+    var own = [];
+    Array.prototype.forEach.call(quoteForm.querySelectorAll("[data-section]"), function (section) {
+      var toggle = quoteForm.querySelector('[data-section-toggle="' + section.getAttribute("data-section") + '"]');
+      var text = section.getAttribute("data-comments") || "";
+      if (toggle && toggle.checked && text.trim()) own.push(text);
+    });
+    var sources = own.length ? own : [quoteForm.getAttribute("data-usual-comments") || ""];
+    var seen = {};
+    var lines = [];
+    var number = 0;
+    sources.forEach(function (text) {
+      text.split(/\r\n|\r|\n/).forEach(function (raw) {
+        var line = raw.trim();
+        if (!line) return;
+        var numbered = /^\d{1,3}[.)]\s+/.exec(line);
+        var body = numbered ? line.slice(numbered[0].length) : line;
+        var key = "=" + body.replace(/\s+/g, " ").toLowerCase();
+        if (key === "=" || seen[key]) return;
+        seen[key] = true;
+        if (numbered) {
+          number += 1;
+          lines.push(number + ". " + body);
+        } else {
+          lines.push(line);
+        }
+      });
+    });
+    return lines.join("\n");
+  }
+
+  // why: "ticked" a category was ticked or unticked, "typed" the owner typed in the
+  // box, "refill" they asked for the comments to be filled in again.
+  function syncComments(why) {
+    if (!commentsBox) return;
+    var fresh = commentsForTicked();
+    if ((why === "ticked" && commentsFollow) || why === "refill") commentsBox.value = fresh;
+    var same = commentsBox.value.trim() === fresh.trim();
+    if (why !== "load" || same) commentsFollow = same;
+    var changed = quoteForm.querySelector("[data-comments-changed]");
+    if (changed) changed.hidden = same;
+  }
+
+  function refillComments() {
+    if (!commentsBox.value.trim()) {
+      syncComments("refill");
+      return;
+    }
+    ask("Replace the comments on this quote?\nWhat is in the box now is replaced with the comments for what is ticked.",
+        "Yes, replace them", function () { syncComments("refill"); });
+  }
+
+  if (quoteForm) {
+    quoteForm.addEventListener("input", recalcQuote);
+    quoteForm.addEventListener("change", recalcQuote);
+    quoteForm.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-add-row]");
+      if (button) addQuoteRow(button);
+      if (event.target.closest("[data-comments-reset]")) refillComments();
+    });
+    recalcQuote();
+
+    if (commentsBox) {
+      // The server says whether the box still holds what the ticked categories give.
+      // A browser that put back text typed before a reload does not count as that.
+      commentsFollow = commentsBox.hasAttribute("data-comments-follow") &&
+        commentsBox.value === commentsBox.defaultValue;
+      quoteForm.querySelector("[data-comments-live]").value = "1";
+      quoteForm.addEventListener("change", function (event) {
+        if (event.target.matches("[data-section-toggle]")) syncComments("ticked");
+      });
+      commentsBox.addEventListener("input", function () { syncComments("typed"); });
+      syncComments("load");
+    }
+  }
+})();

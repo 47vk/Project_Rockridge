@@ -1,0 +1,21 @@
+# Ridge Finance: checks that the app answers and, if it does, tells Healthchecks.io.
+# When the pings stop arriving, Healthchecks.io emails the owner.
+[Unit]
+Description=Ridge Finance heartbeat
+After=network-online.target ridge.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ridge
+Group=ridge
+EnvironmentFile=/etc/ridge/heartbeat.env
+ExecStart=/bin/bash /opt/ridge/tools/heartbeat.sh
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=

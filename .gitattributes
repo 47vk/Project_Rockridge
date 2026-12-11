@@ -1,0 +1,5 @@
+# Files that run on the server must keep Unix line endings, whatever git is set to do
+# on Windows. A script with Windows line endings does not run there.
+deploy/server/* text eol=lf
+*.sh text eol=lf
+deploy/settings.example.conf text eol=lf

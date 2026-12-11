@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/suppliers">Suppliers</a></p>
+    <h1>{{ s.name }}{% if s.archived %} <span class="tag tag-muted">Archived</span>{% endif %}</h1>
+    {% if s.phone or s.note %}<p class="lede">{{ s.phone }}{% if s.phone and s.note %} · {% endif %}{{ s.note }}</p>{% endif %}
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/expenses/new?supplier_id={{ s.id }}&next=/suppliers/{{ s.id }}">Add expense</a>
+  </div>
+</div>
+
+<section class="stats" aria-label="Account">
+  {{ m.figure('Bought on account', b.purchased) }}
+  {{ m.figure('Paid', b.paid) }}
+  {{ m.figure('In credit' if b.balance < 0 else 'Balance owed', b.balance|abs if b.balance < 0 else b.balance) }}
+</section>
+
+<section class="panel" id="payments">
+  <div class="panel-head"><h2>Pay {{ s.name }}</h2></div>
+  {{ m.payment_form('/suppliers/' ~ s.id ~ '/payments', 'Record payment', s.name) }}
+</section>
+
+{% if filter_error %}<div class="errors" role="alert">{{ filter_error }}</div>{% endif %}
+<form method="get" action="/suppliers/{{ s.id }}" class="filters">
+  <label>From <input type="date" name="from" value="{{ q.get('from', '') }}"></label>
+  <label>To <input type="date" name="to" value="{{ q.get('to', '') }}"></label>
+  <button class="btn">Show period</button>
+  <a class="btn btn-ghost" href="/suppliers/{{ s.id }}">All time</a>
+</form>
+<p class="summary-line">In this period: <b>{{ range_on_account|money }}</b> bought on account · <b>{{ range_paid|money }}</b> paid. Compare with the supplier's statement.</p>
+
+<section class="panel">
+  <div class="panel-head"><h2>Purchases</h2></div>
+  {% if purchases %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>Project</th><th>Category</th><th>Description</th><th class="num">Amount</th><th>Paid</th></tr></thead>
+      <tbody>
+        {% for e in purchases %}
+        <tr class="{{ 'is-void' if e.is_void }}">
+          <td>{{ e.date|longdate }}</td>
+          <td>{% if e.project %}<a href="/project/{{ e.project_id }}">{{ e.project.name }}</a>{% else %}General{% endif %}</td>
+          <td>{{ e.category.name }}</td>
+          <td><a href="/expenses/{{ e.id }}/edit?next=/suppliers/{{ s.id }}">{{ e.description or 'Open' }}</a>{% if e.amount_cents < 0 %} <span class="tag">Return</span>{% endif %}{% if e.is_void %} <span class="tag">Void</span>{% endif %}</td>
+          <td class="num">{{ e.amount_cents|money }}</td>
+          <td>{% if e.pay_status == 'on_account' %}<span class="tag tag-red">On account</span>{% else %}{{ METHOD_LABELS.get(e.method, 'Paid') }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No purchases in this period.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Payments made</h2></div>
+  {{ m.payments_table(payments, '/supplier-payments') }}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Edit supplier</h2></div>
+  <form method="post" action="/suppliers/{{ s.id }}" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Name <input name="name" value="{{ s.name }}" maxlength="120" required></label>
+    <label>Phone <input name="phone" value="{{ s.phone }}" maxlength="40" inputmode="tel"></label>
+    <label class="grow">Note <input name="note" value="{{ s.note }}" maxlength="500"></label>
+    <label class="check"><input type="checkbox" name="archived" value="1" {{ 'checked' if s.archived }}> Archived</label>
+    <button class="btn">Save</button>
+  </form>
+</section>
+{% endblock %}

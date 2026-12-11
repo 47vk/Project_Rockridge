@@ -1,0 +1,127 @@
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endmacro %}
+
+{% macro errors_box(errors) %}
+{% if errors %}
+<div class="errors" role="alert">
+  <strong>Please fix {{ 'this' if errors|length == 1 else 'these' }}:</strong>
+  <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% endmacro %}
+
+{# A link that opens a one-line form asking why the entry is being voided.
+   `what` names the entry in the confirmation, e.g. 'payment of $4,000.00'. #}
+{% macro void_form(action, next='', what='entry') %}
+<details class="inline">
+  <summary>Void</summary>
+  <form method="post" action="{{ action }}">
+    {{ csrf() }}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <input name="reason" placeholder="Reason" required maxlength="300" aria-label="Reason for voiding">
+    <button class="btn btn-small btn-primary"
+      data-confirm="Void this {{ what }}?&#10;It stays on record but no longer counts in any total.&#10;Reason: {reason}"
+      data-confirm-label="Yes, void it">Void</button>
+  </form>
+</details>
+{% endmacro %}
+
+{# One number under a rule. `alert` turns the value red: use it only for a problem. #}
+{% macro stat(label, value, note='', alert=false, href='') %}
+{% if href %}<a class="stat {{ 'stat-alert' if alert }}" href="{{ href }}">{% else %}<div class="stat {{ 'stat-alert' if alert }}">{% endif %}
+  <span class="stat-label">{{ label }}</span>
+  <span class="stat-value">{{ value|money }}</span>
+  {% if note %}<span class="stat-note">{{ note }}</span>{% endif %}
+{% if href %}</a>{% else %}</div>{% endif %}
+{% endmacro %}
+
+{% macro figure(label, value, tone='') %}{{ stat(label, value, alert=(tone == 'figure-red')) }}{% endmacro %}
+
+{# How much of a whole has come in: black fill on a grey track.
+   An SVG, so the width is an attribute and the page needs no inline style. #}
+{% macro meter(part, whole, name) %}
+{% set pct = (100 * part / whole) if whole and whole > 0 else 0 %}
+{% set shown = [[pct, 0]|max, 100]|min %}
+{% set text = name ~ ': ' ~ part|money ~ ' of ' ~ whole|money ~ ' (' ~ pct|round|int ~ '%)' %}
+<svg class="meter" role="img" aria-label="{{ text }}" preserveAspectRatio="none">
+  <title>{{ text }}</title>
+  <rect class="meter-track" width="100%" height="100%"></rect>
+  <rect class="meter-fill" width="{{ '%.2f'|format(shown) }}%" height="100%"></rect>
+</svg>
+{% endmacro %}
+
+{# Every change made to a saved payment, oldest first, with the reason that was given. #}
+{% macro edit_history(pay) %}
+{% for e in pay.edits %}
+{% set parts = [] %}
+{% if e.old_amount_cents != e.new_amount_cents %}{% set _ = parts.append('amount ' ~ e.old_amount_cents|money ~ ' to ' ~ e.new_amount_cents|money) %}{% endif %}
+{% if e.old_date != e.new_date %}{% set _ = parts.append('date ' ~ e.old_date|longdate ~ ' to ' ~ e.new_date|longdate) %}{% endif %}
+{% if e.old_method != e.new_method %}{% set _ = parts.append('paid by ' ~ METHOD_LABELS.get(e.old_method, 'not set') ~ ' to ' ~ METHOD_LABELS.get(e.new_method, 'not set')) %}{% endif %}
+<p class="pay-edit">
+  <span class="tag">Changed</span>
+  {{ e.at|localtime }}: {{ parts|join('; ') }}.
+  <span class="pay-edit-reason">Reason: {{ e.note }}</span>
+</p>
+{% endfor %}
+{% endmacro %}
+
+{# Every change made to a saved expense's amount, oldest first, with the reason given. #}
+{% macro expense_history(e) %}
+{% for c in e.edits %}
+<p class="pay-edit">
+  <span class="tag">Changed</span>
+  {{ c.at|localtime }}: amount {{ c.old_amount_cents|money }} to {{ c.new_amount_cents|money }}.
+  <span class="pay-edit-reason">Reason: {{ c.note }}</span>
+</p>
+{% endfor %}
+{% endmacro %}
+
+{# Payment to a worker or supplier, on one line. `who` names them in the confirmation. #}
+{% macro payment_form(action, button, who='') %}
+<form method="post" action="{{ action }}" class="form-row">
+  {{ csrf() }}
+  <input type="hidden" name="form_token" value="{{ new_form_token() }}">
+  <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" required></label>
+  <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
+  <label>How it was paid
+    <select name="method">
+      <option value="">Not set</option>
+      {% for key, label in METHODS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="grow">Note <input name="note" maxlength="500"></label>
+  <button class="btn btn-primary"
+    data-confirm="Record this payment{{ ' to ' ~ who if who }}?&#10;Amount: {amount}&#10;Date: {date}"
+    data-confirm-label="Yes, record it">{{ button }}</button>
+</form>
+{% endmacro %}
+
+{% macro payments_table(payments, void_prefix) %}
+{% if payments %}
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Date</th><th class="num">Amount</th><th>How paid</th><th>Note</th><th></th></tr></thead>
+    <tbody>
+      {% for pay in payments %}
+      <tr class="{{ 'is-void' if pay.voided_at }}">
+        <td>{{ pay.date|longdate }}</td>
+        <td class="num">{{ pay.amount_cents|money }}</td>
+        <td>{{ METHOD_LABELS.get(pay.method, '') }}</td>
+        <td>
+          {{ pay.note }}{% if pay.voided_at %} <span class="tag">Void</span> {{ pay.void_reason }}{% endif %}
+          {{ edit_history(pay) }}
+        </td>
+        <td class="row-actions">
+          {% if not pay.voided_at %}
+          <a href="{{ void_prefix }}/{{ pay.id }}/edit">Change</a>
+          {{ void_form(void_prefix ~ '/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="empty">No payments yet.</p>
+{% endif %}
+{% endmacro %}

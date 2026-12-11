@@ -1,0 +1,17 @@
+# Local data and secrets never go in the repository
+data/
+data-scratch/
+.env
+# The server's settings (they hold the backup bucket's key), the device authority,
+# the device certificates and the backup key
+deploy/settings.conf
+secrets/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

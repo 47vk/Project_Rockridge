@@ -1,0 +1,45 @@
+# Ridge Finance.
+# setup.sh copies this to /etc/caddy/Caddyfile, filling in the address. Change it here
+# and run the setup again; a change made on the server is overwritten.
+__GLOBAL_OPTIONS__
+__DOMAIN__ {
+	# Only a device holding an allowed certificate gets a connection at all.
+	# Two checks, and both must pass:
+	#   1. the certificate was issued by the business's own device authority (ca.crt);
+	#   2. it is one of the certificates in the "allowed" folder.
+	# Removing a device's file from that folder and reloading Caddy shuts that device out.
+	tls {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/ridge-devices/ca.crt
+			verifier leaf folder /etc/caddy/ridge-devices/allowed
+		}
+	}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Nothing the app accepts is larger than a logo or, later, a receipt photo.
+	request_body {
+		max_size 20MB
+	}
+
+	# The app listens on a socket only Caddy can open. It is told which device is
+	# connected: the name is taken from the verified certificate, and whatever a browser
+	# might send under that header name is replaced.
+	reverse_proxy unix//run/ridge/ridge.sock {
+		header_up X-Ridge-Device {http.request.tls.client.subject}
+	}
+
+	log {
+		output file /var/log/caddy/ridge-access.log {
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 2160h
+		}
+	}
+}

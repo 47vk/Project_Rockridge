@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# The 'ridge' command on the server: the few things an owner ever needs to do there.
+set -euo pipefail
+TOOLS=/opt/ridge/tools
+. "$TOOLS/common.sh"
+
+usage() {
+  cat <<'EOF'
+ridge status            is everything running, and when was the last backup
+ridge init-user         create the login (first time only); asks for a password
+ridge set-password      set a new login password and log every device out
+ridge devices           the devices allowed to connect, and when their certificates end
+ridge backup-now        run the nightly backup now
+ridge restore FILE [KEY]   put a backup back (see DEPLOY.md, "Restoring from a backup")
+ridge logs              the app's recent log lines
+EOF
+}
+
+app_cli() {
+  set -a
+  # shellcheck disable=SC1091
+  . "$ETC_DIR/ridge.env"
+  set +a
+  as_ridge_in "$APP_ROOT/current" env RIDGE_ENV="$RIDGE_ENV" RIDGE_DATA_DIR="$RIDGE_DATA_DIR" \
+    RIDGE_TIMEZONE="$RIDGE_TIMEZONE" "$APP_ROOT/current/venv/bin/python" -m app.cli "$@"
+}
+
+state() { systemctl is-active "$1" 2>/dev/null || true; }
+
+command="${1:-}"
+[ $# -gt 0 ] && shift
+case "$command" in
+  status)
+    need_root
+    printf 'App                %s' "$(state ridge)"
+    if healthy; then printf ', answering\n'; else printf ', NOT answering\n'; fi
+    printf 'Web server (Caddy) %s\n' "$(state caddy)"
+    printf 'Firewall           %s\n' "$(ufw status 2>/dev/null | head -n 1 | sed 's/^Status: //')"
+    printf 'Release            %s\n' "$(basename "$(readlink -f "$APP_ROOT/current" 2>/dev/null || echo none)")"
+    printf 'Nightly backup     timer %s\n' "$(state ridge-backup.timer)"
+    if [ -f "$DATA_DIR/backup-status.json" ]; then
+      printf 'Last backup        %s\n' "$(tr -d '{}"' < "$DATA_DIR/backup-status.json")"
+    else
+      printf 'Last backup        none yet\n'
+    fi
+    printf 'Database           %s\n' "$(du -h "$DATA_DIR/ridge.db" 2>/dev/null | cut -f1 || echo none)"
+    printf 'Disk               %s\n' "$(df -h / | awk 'NR==2 {print $3 " used of " $2 " (" $5 ")"}')"
+    printf 'Devices allowed    %s\n' "$(find "$DEVICES_DIR/allowed" -name '*.pem' 2>/dev/null | wc -l)"
+    ;;
+  init-user|set-password)
+    need_root
+    app_cli "$command" "$@"
+    ;;
+  devices)
+    need_root
+    shopt -s nullglob
+    for cert in "$DEVICES_DIR"/allowed/*.pem; do
+      who="$(openssl x509 -in "$cert" -noout -subject -nameopt multiline | sed -n 's/^ *commonName *= *//p')"
+      ends="$(openssl x509 -in "$cert" -noout -enddate | cut -d= -f2)"
+      printf '%-28s certificate ends %s\n' "$who" "$ends"
+    done
+    ;;
+  backup-now)
+    need_root
+    [ -f "$ETC_DIR/backup.env" ] || die "Backups to Spaces are not set up. Fill in SPACES_BUCKET in deploy/settings.conf and run the setup again."
+    systemctl start ridge-backup.service || true
+    journalctl -u ridge-backup.service -n 15 --no-pager
+    ;;
+  restore)
+    need_root
+    exec bash "$TOOLS/restore.sh" "$@"
+    ;;
+  logs)
+    need_root
+    journalctl -u ridge -n "${1:-100}" --no-pager
+    ;;
+  ""|help|-h|--help)
+    usage
+    ;;
+  *)
+    usage
+    die "Unknown command: $command"
+    ;;
+esac

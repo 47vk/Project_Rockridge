@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/">Home</a></p>
+    <h1>Add client payment</h1>
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+<form method="post" action="/payments" class="form">
+  {{ m.csrf() }}
+  <input type="hidden" name="form_token" value="{{ f.form_token or new_form_token() }}">
+
+  <div class="field">
+    <label for="project_id">Which project is it for?</label>
+    <select id="project_id" name="project_id" required data-project-select {{ 'autofocus' if not f.project_id }}>
+      <option value="">Choose the project…</option>
+      {% for key, label in SECTIONS.items() %}
+      <optgroup label="{{ label }}">
+        {% for p in projects if p.section == key %}
+        {% set owes = totals[p.id].owes %}
+        <option value="{{ p.id }}" {{ 'selected' if f.project_id == p.id|string }}>
+          {{- p.name }}{% if owes is not none and owes > 0 %} ({{ owes|money }} still owed){% endif %}{% if p.status == 'done' %} (done){% endif -%}
+        </option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field" data-house-field data-required-when-shown>
+    <label for="house_id">Which house?</label>
+    <select id="house_id" name="house_id">
+      <option value="">Choose the house…</option>
+      {% for p in projects if p.is_multiple %}
+      <optgroup label="{{ p.name }}" data-project="{{ p.id }}">
+        {% for h in houses if h.project_id == p.id %}
+        <option value="{{ h.id }}" {{ 'selected' if f.house_id == h.id|string }}>{{ h.house_number }}{% if h.customer_name %} · {{ h.customer_name }}{% endif %}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+    <p class="hint">Needed for a project with several houses: each house has its own customer.</p>
+  </div>
+
+  <div class="field">
+    <label for="amount">Amount received</label>
+    <input class="amount-input" id="amount" name="amount" value="{{ f.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if f.project_id }}>
+  </div>
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="date">Date</label>
+      <input id="date" name="date" type="date" value="{{ f.date }}" required>
+    </div>
+    <div class="field">
+      <label for="method">How it was paid</label>
+      <select id="method" name="method">
+        <option value="">Not set</option>
+        {% for key, label in METHODS %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="note">Note</label>
+    <textarea id="note" name="note" rows="2" maxlength="500" placeholder="Deposit, cheque number, what it covers">{{ f.note }}</textarea>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn btn-primary"
+      data-confirm="Add this payment from the client?&#10;Project: {project_id}&#10;House: {house_id}&#10;Amount: {amount}&#10;Date: {date}"
+      data-confirm-label="Yes, add it">Add payment</button>
+    <a class="btn" href="/">Cancel</a>
+  </div>
+</form>
+{% endblock %}

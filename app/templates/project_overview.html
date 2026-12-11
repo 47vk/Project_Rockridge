@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "_project_head.html" %}
+
+<p class="group-label">From the client</p>
+<div class="stats">
+  {{ m.stat('Agreed price', t.price, href='/project/' ~ p.id ~ '/finance') }}
+  {{ m.stat('Received', t.received, href='/project/' ~ p.id ~ '/finance') }}
+  {{ m.stat('Still owed', t.owes, href='/project/' ~ p.id ~ '/finance') }}
+</div>
+
+<p class="group-label">Costs</p>
+<div class="stats">
+  {{ m.stat('Expenses', t.expenses, href='/project/' ~ p.id ~ '/expenses') }}
+  {{ m.stat('Labour', t.labour, href='/project/' ~ p.id ~ '/labour') }}
+  {{ m.stat('Profit so far', t.profit, note='Agreed price minus expenses and labour', alert=(t.profit is not none and t.profit < 0)) }}
+</div>
+
+{% if p.note %}<p class="note">{{ p.note }}</p>{% endif %}
+
+{% if p.is_multiple %}
+<section class="panel" id="houses">
+  <div class="panel-head">
+    <h2>Houses <span class="count">{{ p.houses|length }}</span></h2>
+    <a href="/project/{{ p.id }}/finance">House-by-house finance</a>
+  </div>
+  <ul class="houses">
+    {% for row in hf.rows %}
+    <li>
+      <a href="/project/{{ p.id }}/finance#house-{{ row.house.id }}">
+        <strong>{{ row.house.house_number }}</strong>
+        <span>{{ row.house.customer_name or 'No customer yet' }}</span>
+        <span>
+          {{ row.received|money }} received
+          {%- if row.pending is not none %}, {{ row.pending|money if row.pending > 0 else 'nothing' }} pending{% endif %}
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <form method="post" action="/project/{{ p.id }}/houses" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Add house numbers <input name="house_numbers" placeholder="109, 111" required></label>
+    <button class="btn">Add</button>
+  </form>
+</section>
+{% endif %}
+
+<div class="cols">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Spending by category</h2>
+      <a href="/project/{{ p.id }}/expenses">All expenses</a>
+    </div>
+    {% if by_category %}
+    <div class="table-wrap">
+      <table class="table table-tight">
+        <tbody>
+          {% for name, cents in by_category %}
+          <tr><td>{{ name }}</td><td class="num">{{ cents|money }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">No expenses on this project yet.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Labour by worker</h2>
+      <a href="/project/{{ p.id }}/labour">All work days</a>
+    </div>
+    {% if by_worker %}
+    <div class="table-wrap">
+      <table class="table table-tight">
+        <tbody>
+          {% for name, row in by_worker %}
+          <tr>
+            <td>{{ name }}<span class="sub">{{ '%g'|format(row.half_days / 2) }} day{{ 's' if row.half_days != 2 }}</span></td>
+            <td class="num">{{ row.pay|money }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">No confirmed work days on this project yet.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Project details</h2></div>
+  <dl class="facts">
+    <div><dt>Customer</dt><dd>{{ p.customer_name or 'Not set' }}</dd></div>
+    <div><dt>Phone</dt><dd>{{ p.customer_phone or 'Not set' }}</dd></div>
+    <div><dt>Started</dt><dd>{{ p.started_on|longdate or 'Not set' }}</dd></div>
+    <div><dt>Finished</dt><dd>{{ p.finished_on|longdate or 'Not yet' }}</dd></div>
+  </dl>
+  <div class="actions">
+    <a class="btn" href="/project/{{ p.id }}/edit">Edit project</a>
+    <form method="post" action="/project/{{ p.id }}/status">
+      {{ m.csrf() }}
+      {% if p.status == 'active' %}
+      <button class="btn" name="status" value="done">Mark as done</button>
+      {% else %}
+      <button class="btn" name="status" value="active">Reopen project</button>
+      {% endif %}
+    </form>
+  </div>
+</section>
+{% endblock %}

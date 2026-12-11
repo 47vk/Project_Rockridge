@@ -1,0 +1,20 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ridge",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "ridge-scratch",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-c",
+        "import os, uvicorn; os.environ['RIDGE_DATA_DIR'] = 'data-scratch'; uvicorn.run('app.main:app', host='127.0.0.1', port=8001)"
+      ],
+      "port": 8001
+    }
+  ]
+}

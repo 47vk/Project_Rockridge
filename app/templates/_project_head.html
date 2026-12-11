@@ -1,0 +1,19 @@
+{# The top of every project page: name, the two main actions, and the tabs. #}
+<div class="page-head page-head-plain">
+  <div>
+    <p class="crumb">
+      <a href="/projects/{{ p.section }}">{{ SECTIONS[p.section] }}</a>{% if p.section == 'fence' %} / {{ p.kind_label }}{% endif %}
+    </p>
+    <h1>{{ p.name }}{% if p.status == 'done' %} <span class="tag tag-muted">Done</span>{% endif %}</h1>
+    {% if p.customer_name %}<p class="lede">{{ p.customer_name }}{% if p.customer_phone %} · {{ p.customer_phone }}{% endif %}</p>{% endif %}
+  </div>
+  <div class="actions">
+    <a class="btn btn-dark" href="/project/{{ p.id }}/finance#add-payment">Add client payment</a>
+    <a class="btn btn-primary" href="/expenses/new?project_id={{ p.id }}">Add expense</a>
+  </div>
+</div>
+<nav class="tabs" aria-label="Project">
+  {% for key, label, suffix in PROJECT_TABS %}
+  <a href="/project/{{ p.id }}{{ suffix }}" {% if tab == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

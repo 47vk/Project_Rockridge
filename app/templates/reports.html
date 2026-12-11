@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb">{{ start|longdate }} – {{ end|longdate }}</p>
+    <h1>Reports</h1>
+  </div>
+  <div class="actions no-print">
+    <button class="btn" data-print>Print</button>
+  </div>
+</div>
+
+{% if filter_error %}<div class="errors" role="alert">{{ filter_error }}</div>{% endif %}
+<form method="get" action="/reports" class="filters no-print">
+  <label>From <input type="date" name="from" value="{{ start.isoformat() }}"></label>
+  <label>To <input type="date" name="to" value="{{ end.isoformat() }}"></label>
+  <button class="btn">Show period</button>
+</form>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Money in and out</h2>
+    <a class="no-print" href="/export/payments.csv?from={{ start.isoformat() }}&to={{ end.isoformat() }}">Payments CSV</a>
+  </div>
+  <div class="stats">
+    {{ m.figure('Received from customers', money.customers) }}
+    {{ m.figure('Paid out', money.out) }}
+    {{ m.figure('Net', money.customers - money.out, '' if money.customers - money.out >= 0 else 'figure-red') }}
+  </div>
+  <div class="table-wrap">
+    <table class="table table-narrow">
+      <tbody>
+        <tr><td>Expenses paid at the time</td><td class="num">{{ money.expenses_paid|money }}</td></tr>
+        <tr><td>Payments to suppliers on account</td><td class="num">{{ money.suppliers|money }}</td></tr>
+        <tr><td>Payments to workers</td><td class="num">{{ money.workers|money }}</td></tr>
+      </tbody>
+      <tfoot><tr><th>Paid out</th><th class="num">{{ money.out|money }}</th></tr></tfoot>
+    </table>
+  </div>
+</section>
+
+<div class="cols">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Expenses by category</h2>
+      <a class="no-print" href="/export/expenses.csv?from={{ start.isoformat() }}&to={{ end.isoformat() }}">Expenses CSV</a>
+    </div>
+    {% if by_category %}
+    <div class="table-wrap">
+      <table class="table">
+        <tbody>
+          {% for name, cents in by_category %}
+          <tr><td>{{ name }}</td><td class="num">{{ cents|money }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><th>Total</th><th class="num">{{ expenses_total|money }}</th></tr>
+          <tr><td>of which general, not on a project</td><td class="num">{{ general_total|money }}</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">No expenses in this period.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Labour by worker</h2>
+      <a class="no-print" href="/export/work-days.csv?from={{ start.isoformat() }}&to={{ end.isoformat() }}">Work days CSV</a>
+    </div>
+    {% if by_worker %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Worker</th><th class="num">Days</th><th class="num">Pay earned</th></tr></thead>
+        <tbody>
+          {% for name, days, pay in by_worker %}
+          <tr><td>{{ name }}</td><td class="num">{{ '%g'|format(days) }}</td><td class="num">{{ pay|money }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th>Total</th><th></th><th class="num">{{ labour_total|money }}</th></tr></tfoot>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">No confirmed work days in this period.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Profit by project <span class="count">all time</span></h2>
+    <a class="no-print" href="/export/projects.csv">Projects CSV</a>
+  </div>
+  {% if projects %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Project</th><th>Section</th><th class="num">Agreed price</th><th class="num">Received</th><th class="num">Customer owes</th><th class="num">Expenses</th><th class="num">Labour</th><th class="num">Profit so far</th></tr>
+      </thead>
+      <tbody>
+        {% for p in projects %}
+        {% set t = totals[p.id] %}
+        <tr class="{{ 'is-done' if p.status == 'done' }}">
+          <td><a href="/project/{{ p.id }}">{{ p.name }}</a>{% if p.status == 'done' %} <span class="tag tag-muted">Done</span>{% endif %}</td>
+          <td>{{ SECTIONS[p.section] }}</td>
+          <td class="num">{{ t.price|money }}</td>
+          <td class="num">{{ t.received|money }}</td>
+          <td class="num">{{ t.owes|money }}</td>
+          <td class="num">{{ t.expenses|money }}</td>
+          <td class="num">{{ t.labour|money }}</td>
+          <td class="num {{ 'is-red' if t.profit is not none and t.profit < 0 }}">{{ t.profit|money }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">Profit so far is the agreed price minus the project's expenses and labour. General expenses are not spread across projects.</p>
+  {% else %}
+  <p class="empty">No projects yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

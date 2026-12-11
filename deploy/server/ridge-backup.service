@@ -1,0 +1,30 @@
+# Ridge Finance: one run of the nightly backup. Started by ridge-backup.timer,
+# or by hand with:  sudo ridge backup-now
+[Unit]
+Description=Ridge Finance nightly backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Its own user: it can read the data and holds the key to the backup bucket,
+# which the app's user cannot read.
+User=ridge-backup
+Group=ridge
+UMask=0007
+Environment=HOME=/tmp
+ExecStart=/bin/bash /opt/ridge/tools/backup.sh
+TimeoutStartSec=30min
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ridge
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=

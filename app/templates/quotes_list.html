@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Quotes</h1>
+    <p class="lede">{{ total_count }} quote{{ 's' if total_count != 1 }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/settings/quotes">Templates and logo</a>
+    <a class="btn btn-primary" href="/quotes/new">New quote</a>
+  </div>
+</div>
+
+{% if total_count %}
+<form method="get" action="/quotes" class="filters">
+  <label class="grow">Find a quote
+    <input type="search" name="q" value="{{ search }}" placeholder="Quote number, address, city or customer">
+  </label>
+  <button class="btn">Find</button>
+  {% if search %}<a class="btn btn-ghost" href="/quotes">Show all</a>{% endif %}
+</form>
+{% endif %}
+
+{% if quotes %}
+{% if search %}<p class="summary-line"><b>{{ quotes|length }}</b> quote{{ 's' if quotes|length != 1 }} match “{{ search }}”.</p>{% endif %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Quote</th><th>Date</th><th>For</th><th>What</th><th class="num">Total</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for q in quotes %}
+      <tr>
+        <td><a class="row-link" href="/quotes/{{ q.id }}">#{{ q.number }}</a></td>
+        <td>{{ q.date|longdate }}</td>
+        <td>
+          {{ q.address }}
+          <span class="sub">{{ [q.customer_name, q.city]|select|join(' · ') }}</span>
+        </td>
+        <td>{{ q.sections|map(attribute='name')|join(', ') }}</td>
+        <td class="num">
+          <b>{{ q.total_cents|money }}</b>
+          <span class="sub">{{ 'with HST ' ~ q.tax_rate_text ~ '%' if q.tax_rate_bp is not none else 'HST not included' }}</span>
+        </td>
+        <td class="row-actions">
+          <a href="/quotes/{{ q.id }}">View</a>
+          <a href="/quotes/{{ q.id }}/pdf?download=1">Download PDF</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif search %}
+<p class="empty">No quote matches “{{ search }}”. <a href="/quotes">Show all quotes.</a></p>
+{% else %}
+<p class="empty">No quotes yet. <a href="/quotes/new">Write the first one.</a></p>
+{% endif %}
+{% endblock %}

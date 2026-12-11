@@ -1,0 +1,45 @@
+# Ridge Finance: the app itself. Installed by setup.sh as /etc/systemd/system/ridge.service.
+[Unit]
+Description=Ridge Finance
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=ridge
+Group=ridge
+WorkingDirectory=/opt/ridge/current
+EnvironmentFile=/etc/ridge/ridge.env
+ExecStartPre=-/usr/bin/rm -f /run/ridge/ridge.sock
+# One process is plenty for one business, and SQLite wants a single writer.
+ExecStart=/opt/ridge/current/venv/bin/python -m uvicorn app.main:app \
+    --uds /run/ridge/ridge.sock --no-access-log --no-server-header --timeout-graceful-shutdown 10
+Restart=always
+RestartSec=2
+# Files the app creates are for its own user and group only.
+UMask=0007
+
+# The app needs its data folder, its socket folder, and nothing else. It makes no
+# network connections of its own: it only answers Caddy over the socket.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ridge /run/ridge
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

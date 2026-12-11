@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/expenses">Expenses</a></p>
+    <h1>{{ 'Edit expense' if expense else 'Add expense' }}</h1>
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+{% if duplicate %}
+<div class="errors" role="alert">
+  <strong>This looks like an expense that is already saved.</strong>
+  <p>
+    {{ duplicate.date|longdate }} · {{ duplicate.amount_cents|money }}
+    {% if duplicate.supplier %}· {{ duplicate.supplier.name }}{% endif %}
+    · {{ duplicate.project.name if duplicate.project else 'General' }}
+    {% if duplicate.description %}· {{ duplicate.description }}{% endif %}
+  </p>
+  <p>Check it is not the same one. If it is a different purchase, press Save anyway.</p>
+</div>
+{% endif %}
+
+<form method="post" action="{{ '/expenses/' ~ expense.id if expense else '/expenses' }}" class="form expense-form">
+  {{ m.csrf() }}
+  <input type="hidden" name="form_token" value="{{ f.form_token or new_form_token() }}">
+  <input type="hidden" name="next" value="{{ f.next }}">
+  {% if duplicate %}<input type="hidden" name="confirm_duplicate" value="1">{% endif %}
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="date">Date</label>
+      <input id="date" name="date" type="date" value="{{ f.date }}" required>
+    </div>
+    <div class="field">
+      <label for="amount">Amount, tax included</label>
+      <input id="amount" name="amount" value="{{ f.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if not expense }}>
+    </div>
+    <div class="field">
+      <label for="project_id">Project</label>
+      <select id="project_id" name="project_id" data-project-select>
+        <option value="">General (no project)</option>
+        {% for key, label in SECTIONS.items() %}
+        <optgroup label="{{ label }}">
+          {% for p in projects if p.section == key %}
+          <option value="{{ p.id }}" {{ 'selected' if f.project_id == p.id|string }}>{{ p.name }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field" data-house-field>
+      <label for="house_id">House</label>
+      <select id="house_id" name="house_id">
+        <option value="">All houses</option>
+        {% for p in projects if p.is_multiple %}
+        <optgroup label="{{ p.name }}" data-project="{{ p.id }}">
+          {% for h in houses if h.project_id == p.id %}
+          <option value="{{ h.id }}" {{ 'selected' if f.house_id == h.id|string }}>{{ h.house_number }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+      <p class="hint">Only for multiple-house projects. Leave on All houses for a shared cost.</p>
+    </div>
+    <div class="field">
+      <label for="category_id">Category</label>
+      <select id="category_id" name="category_id" required>
+        <option value="">Choose…</option>
+        {% for c in categories %}
+        <option value="{{ c.id }}" {{ 'selected' if f.category_id == c.id|string }}>{{ c.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="description">Description</label>
+      <input id="description" name="description" value="{{ f.description }}" maxlength="200" placeholder="2x4x8 pressure treated, 60 pcs">
+    </div>
+    <div class="field">
+      <label for="supplier_id">Supplier</label>
+      <select id="supplier_id" name="supplier_id">
+        <option value="">None</option>
+        {% for s in suppliers %}
+        <option value="{{ s.id }}" {{ 'selected' if f.supplier_id == s.id|string }}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="new_supplier">Or a new supplier</label>
+      <input id="new_supplier" name="new_supplier" value="{{ f.new_supplier }}" maxlength="120" placeholder="Type a name to add it">
+    </div>
+  </div>
+
+  <fieldset class="choice">
+    <legend>How was it paid?</legend>
+    <label class="choice-card">
+      <input type="radio" name="pay_status" value="paid" id="ps-paid" {{ 'checked' if f.pay_status != 'on_account' }}>
+      <span><strong>Paid now</strong><small>Cash, card, e-transfer or cheque.</small></span>
+    </label>
+    <label class="choice-card">
+      <input type="radio" name="pay_status" value="on_account" id="ps-account" {{ 'checked' if f.pay_status == 'on_account' }}>
+      <span><strong>On account</strong><small>Added to what you owe this supplier.</small></span>
+    </label>
+  </fieldset>
+
+  <div class="form-grid">
+    <div class="field only-paid">
+      <label for="method">Payment method</label>
+      <select id="method" name="method">
+        <option value="">Not set</option>
+        {% for key, label in METHODS %}
+        <option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" name="is_return" value="1" {{ 'checked' if f.is_return }}> This is a return or refund</label>
+      <p class="hint">Saved as a negative amount, so it lowers the cost.</p>
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="note">Note</label>
+    <textarea id="note" name="note" rows="2" maxlength="1000">{{ f.note }}</textarea>
+  </div>
+
+  {% if expense %}
+  <div class="field field-reason">
+    <label for="reason">Why is the amount being changed?</label>
+    <input id="reason" name="reason" value="{{ f.reason }}" maxlength="300" placeholder="Typed the wrong amount">
+    <p class="hint">Needed only when the amount changes. The reason is shown under the expense from then on, with the old and new amount.</p>
+  </div>
+  {% endif %}
+
+  <div class="form-actions">
+    {% set question %}{{ 'Save the changes to this expense?' if expense else 'Save this expense?' }}&#10;Amount: {amount}&#10;Project: {project_id}&#10;Date: {date}{% if expense %}&#10;Was: {{ expense.amount_cents|abs|money }} on {{ expense.date|longdate }}&#10;Reason: {reason}{% endif %}{% endset %}
+    <button class="btn btn-primary" data-confirm="{{ question }}">{{ 'Save anyway' if duplicate else ('Save changes' if expense else 'Save expense') }}</button>
+    {% if not expense %}<button class="btn" name="again" value="1" data-confirm="{{ question }}">Save and add another</button>{% endif %}
+    <a class="btn" href="{{ f.next or '/expenses' }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

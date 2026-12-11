@@ -1,0 +1,48 @@
+{% import "_macros.html" as m with context %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title|default('Home') }} · {{ business_name }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
+  <script src="/static/app.js?v={{ asset_v }}" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-row">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>{{ business_name }}</a>
+      <div class="topbar-side">
+        <a href="/settings" {% if nav == 'settings' %}class="active" aria-current="page"{% endif %}>Settings</a>
+        <form method="post" action="/logout">
+          {{ m.csrf() }}
+          <button class="link-btn">Log out</button>
+        </form>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Main">
+      {% for key, label, href in NAV %}
+      <a href="{{ href }}" {% if nav == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+  </header>
+  <div id="flash" aria-live="polite">
+    {% if flash %}<div class="flash flash-{{ flash.k }}">{{ flash.m }}</div>{% endif %}
+  </div>
+  <main class="container" id="main">
+    {% block content %}{% endblock %}
+  </main>
+
+  {# Opened by app.js before anything that changes money is saved. #}
+  <dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title" data-confirm-title>Please check</h2>
+    <p class="confirm-text" data-confirm-text></p>
+    <div class="confirm-actions">
+      <button type="button" class="btn" data-confirm-no>Cancel</button>
+      <button type="button" class="btn btn-primary" data-confirm-yes>Yes, save</button>
+    </div>
+  </dialog>
+</body>
+</html>

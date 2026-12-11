@@ -1,0 +1,92 @@
+"""Changing a saved payment: the same rule for client, worker and supplier payments."""
+from __future__ import annotations
+
+from fastapi import Request
+from sqlalchemy.orm import Session
+
+from ..money import plain_amount
+from ..web import parse_payment, render
+
+REASON_NEEDED = "Say why the payment is being changed. The reason is kept under the payment."
+
+
+def edit_form_values(payment) -> dict[str, str]:
+    """A saved payment as the strings that fill the change form."""
+    return {
+        "amount": plain_amount(payment.amount_cents),
+        "date": payment.date.isoformat(),
+        "method": payment.method or "",
+        "note": payment.note,
+        "reason": "",
+    }
+
+
+def change_payment(db: Session, payment, edit_model, f: dict[str, str]) -> str:
+    """Apply the change form to a saved payment.
+
+    A change to the amount, date or method needs a reason, and is recorded as a row of
+    `edit_model` that stays under the payment for good. Changing only the note needs
+    no reason and leaves no history.
+
+    Returns 'changed', 'note' or 'same'. Raises ValueError with a message for the user.
+    """
+    day, cents, method, note = parse_payment(f)
+    changed = (cents, day, method) != (payment.amount_cents, payment.date, payment.method)
+    reason = f.get("reason", "")[:300]
+    if changed and not reason:
+        raise ValueError(REASON_NEEDED)
+    if not changed and note == payment.note:
+        return "same"
+    if changed:
+        db.add(
+            edit_model(
+                payment_id=payment.id,
+                old_amount_cents=payment.amount_cents,
+                new_amount_cents=cents,
+                old_date=payment.date,
+                new_date=day,
+                old_method=payment.method,
+                new_method=method,
+                note=reason,
+            )
+        )
+    payment.amount_cents = cents
+    payment.date = day
+    payment.method = method
+    payment.note = note
+    return "changed" if changed else "note"
+
+
+RESULT_MESSAGE = {"changed": "Payment changed.", "note": "Note saved.", "same": "Nothing was changed."}
+
+
+def edit_page(
+    request: Request,
+    payment,
+    f: dict[str, str],
+    errors: list[str],
+    *,
+    nav: str,
+    action: str,
+    back: str,
+    crumb: str,
+    subject: str,
+    amount_label: str,
+    status_code: int = 200,
+):
+    """The change-payment page. `subject` reads after 'Change this payment', e.g. 'to Sam Ortiz'."""
+    return render(
+        request,
+        "payment_edit.html",
+        status_code=status_code,
+        nav=nav,
+        title="Change payment",
+        pay=payment,
+        f=f,
+        errors=errors,
+        action=action,
+        back=back,
+        crumb=crumb,
+        subject=subject,
+        amount_label=amount_label,
+    )

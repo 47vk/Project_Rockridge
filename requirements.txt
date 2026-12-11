@@ -1,0 +1,17 @@
+# Everything the app needs at run time. All of it installs from PyPI into a virtual
+# environment on the server itself: no Docker, no CDN, no managed services.
+# SQLite needs nothing here: it ships inside Python.
+# The server installs from deploy/server/requirements.lock instead: the same packages,
+# with every dependency pinned and checked against its hash.
+# After changing this file, run  python deploy/make-lock.py  to rebuild that lock.
+fastapi==0.143.0
+uvicorn==0.54.0
+jinja2==3.1.6
+sqlalchemy==2.1.4
+argon2-cffi==25.1.0
+python-multipart==0.0.32
+fpdf2==2.8.9
+pypdfium2==5.14.0
+pillow==13.0.0
+cryptography==50.0.2
+tzdata==2026.5

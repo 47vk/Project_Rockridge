@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+{% macro card(p) %}
+{% set t = totals[p.id] %}
+<a class="pcard" href="/project/{{ p.id }}">
+  <span class="pcard-name">
+    <strong>{{ p.name }}</strong>
+    <span>
+      {%- if section == 'fence' %}{{ p.kind_label }}{% if p.is_multiple %}, {{ p.houses|length }} house{{ 's' if p.houses|length != 1 }}{% endif %}{% endif -%}
+      {%- if p.customer_name %}{{ ' · ' if section == 'fence' }}{{ p.customer_name }}{% endif -%}
+    </span>
+  </span>
+  <span class="pcard-money">
+    {% if t.price is not none %}
+    <span><b>{{ t.received|money }}</b> received of {{ t.price|money }}</span>
+    {{ m.meter(t.received, t.price, p.name) }}
+    <span>{{ t.owes|money }} still owed · profit so far {{ t.profit|money }}</span>
+    {% else %}
+    <span><b>{{ t.received|money }}</b> received · no agreed price yet</span>
+    <span>Spent so far {{ t.cost|money }}</span>
+    {% endif %}
+  </span>
+</a>
+{% endmacro %}
+
+<div class="page-head">
+  <div>
+    <h1>{{ title }}</h1>
+    <p class="lede">{{ active|length }} active · {{ done|length }} done</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="/projects/{{ section }}/new">New project</a>
+  </div>
+</div>
+
+{% if active %}
+<ul class="plist">
+  {% for p in active %}<li>{{ card(p) }}</li>{% endfor %}
+</ul>
+{% elif not done %}
+<p class="empty">No projects in {{ title }} yet. <a href="/projects/{{ section }}/new">Start the first one.</a></p>
+{% else %}
+<p class="empty">No active projects. <a href="/projects/{{ section }}/new">Start a new one.</a></p>
+{% endif %}
+
+{% if done %}
+<section class="panel">
+  <div class="panel-head"><h2>Done <span class="count">{{ done|length }}</span></h2></div>
+  <ul class="plist plist-done">
+    {% for p in done %}<li>{{ card(p) }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

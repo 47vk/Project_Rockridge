@@ -99,7 +99,7 @@ The server scripts have been checked on this laptop but not yet run on a real dr
 - Receipt photos
 - Audit log screen (changes are recorded, but there is no page to read them)
 - The 12-month chart on Home
-- Tests and a dependency audit that run by themselves on every change (the design's GitHub Actions step); `push.ps1` runs the tests before each deploy instead
+- Tests and a dependency audit that run by themselves on GitHub at every change (the design's GitHub Actions step); `push.ps1` runs the tests on the laptop before each deploy instead
 
 ## Quote font
 

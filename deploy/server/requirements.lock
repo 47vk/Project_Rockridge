@@ -1,5 +1,6 @@
 # Written by deploy/make-lock.py from requirements.txt. Do not edit by hand.
 # Every package the server installs, for Python 3.12 on 64-bit Linux, with its hash.
+# requirements.txt sha256: 989478d0fb2427d977f9f28ed41b2f33f6a4acc036e6aecbe1610e036e8bb8e0
 
 annotated-doc==0.0.5 \
     --hash=sha256:117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101

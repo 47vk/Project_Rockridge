@@ -264,7 +264,7 @@ A network address such as a MAC address cannot be used for this: it never leaves
 - The backup job runs as a separate user that can read the data and holds the Spaces key. The app user cannot read that key.
 - The Spaces key lives in a file only the backup user can read, never in the code. The server holds no session signing key (sessions are random ids looked up in the database). A copy of every secret is kept in your password manager, so a rebuild never depends on the old server.
 - The SQLite file and uploads folder are readable only by the app user and the backup user.
-- Your DigitalOcean account can take over the server, so it uses 2FA. Code reaches the server only from your laptop, over SSH with your key.
+- Your DigitalOcean account can take over the server and your GitHub account holds the code, so both use 2FA, and the repository is private. Code reaches the server only from your laptop, over SSH with your key.
 
 ### Monitoring
 
@@ -333,7 +333,7 @@ The system costs about $11 a month (USD, before tax) and needs roughly 15 minute
 
 `deploy\push.ps1 deploy` runs the tests on the laptop, uploads the app and runs `release.sh` on the server. That builds the new version beside the running one, installing the pinned, hash-checked packages into a fresh virtual environment, and starts it once against a copy of the data, so a version that cannot start or whose table upgrade fails is discarded before it touches anything. Then the site stops for a few seconds, the database is copied aside, and the new version starts. If it does not answer, the previous version and that copy are put back together, so old code never runs against a new schema.
 
-Code does not pass through GitHub: it goes straight from the laptop to the server over SSH. Putting the project in a private repository, with the tests and `pip-audit` run on every change, is still worth doing later.
+The code is kept in a GitHub repository, which is the record of every version and a copy that does not depend on the laptop. Deploys do not pass through it: the app goes straight from the laptop to the server over SSH, so the server holds no GitHub credentials. Commit and push before each deploy, so GitHub always holds exactly what is running. Nothing secret is in the repository: the settings file, the device certificates, the backup key and the data are all excluded. Running the tests and `pip-audit` on GitHub at every change is still to be added.
 
 ### Routine upkeep
 

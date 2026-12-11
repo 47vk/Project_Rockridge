@@ -75,8 +75,15 @@ function Test-BeforeSending {
     $lock = Join-Path $PSScriptRoot 'server\requirements.lock'
     $wanted = Join-Path $Root 'requirements.txt'
     if (-not (Test-Path $lock)) { Stop-With "deploy\server\requirements.lock is missing. Make it with: python deploy\make-lock.py" }
-    if ((Get-Item $wanted).LastWriteTimeUtc -gt (Get-Item $lock).LastWriteTimeUtc) {
-        Stop-With "requirements.txt changed after the lock was made. Run: python deploy\make-lock.py"
+    # The lock records which requirements.txt it was made from. Contents are compared,
+    # not file dates, because git does not keep dates.
+    $text = [System.IO.File]::ReadAllText($wanted).Replace("`r`n", "`n")
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $now = -join ($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($text)) | ForEach-Object { $_.ToString('x2') })
+    $sha.Dispose()
+    $made = Select-String -Path $lock -Pattern '^# requirements\.txt sha256: ([0-9a-f]{64})\s*$' | Select-Object -First 1
+    if (-not $made -or $made.Matches[0].Groups[1].Value -ne $now) {
+        Stop-With "requirements.txt has changed since the lock was made. Run the tests, then: python deploy\make-lock.py"
     }
     if ($SkipTests) {
         Write-Host "Tests skipped, as asked." -ForegroundColor Yellow

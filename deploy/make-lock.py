@@ -15,6 +15,7 @@ Nothing is installed on the laptop: pip only looks the packages up.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -44,6 +45,13 @@ TARGET = [
 ]
 
 
+def requirements_fingerprint() -> str:
+    """SHA-256 of requirements.txt, the same whether git checked it out with Windows or
+    Unix line endings."""
+    text = (ROOT / "requirements.txt").read_text(encoding="utf-8").replace("\r\n", "\n")
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def main() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         report = Path(scratch) / "report.json"
@@ -70,6 +78,9 @@ def main() -> None:
     lines = [
         "# Written by deploy/make-lock.py from requirements.txt. Do not edit by hand.",
         "# Every package the server installs, for Python 3.12 on 64-bit Linux, with its hash.",
+        # push.ps1 compares this with requirements.txt as it is now, and refuses to send
+        # a lock made from an older one. (File dates cannot be used: git does not keep them.)
+        f"# requirements.txt sha256: {requirements_fingerprint()}",
         "",
     ]
     for item in sorted(found, key=lambda entry: entry["metadata"]["name"].lower()):

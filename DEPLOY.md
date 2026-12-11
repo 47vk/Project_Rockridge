@@ -163,13 +163,15 @@ Once all three devices can log in, delete the `.p12` files and their password fi
 
 ## Day to day
 
-**A new version of the app.**
+**A new version of the app.** Commit and push to GitHub first, so GitHub always holds
+exactly what is running. Then:
 
 ```powershell
 .\deploy\push.ps1 deploy
 ```
 
-The site is down for a few seconds. The new version is first started on a copy of the
+The app goes from this laptop to the server; the server never connects to GitHub. The
+site is down for a few seconds. The new version is first started on a copy of the
 data; if it cannot start, nothing changes. If it starts but then does not answer, the
 previous version and its data are put back.
 

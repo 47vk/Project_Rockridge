@@ -60,7 +60,9 @@ note "It holds $projects projects and $expenses expenses."
 say "Replacing the live data"
 aside="$DATA_DIR/before-restore-$(date +%Y%m%d-%H%M%S)"
 systemctl stop ridge 2>/dev/null || true
-install -d -m 770 -o "$RIDGE_USER" -g "$RIDGE_USER" "$DATA_DIR" "$aside"
+# The data folder keeps the permissions the setup gave it; only the new folder is made here.
+[ -d "$DATA_DIR" ] || install -d -m 2770 -o "$RIDGE_USER" -g "$RIDGE_USER" "$DATA_DIR"
+install -d -m 770 -o "$RIDGE_USER" -g "$RIDGE_USER" "$aside"
 for item in ridge.db ridge.db-wal ridge.db-shm; do
   [ -e "$DATA_DIR/$item" ] && mv "$DATA_DIR/$item" "$aside/"
 done

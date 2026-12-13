@@ -182,7 +182,7 @@ function New-Device {
         Stop-With 'Give the device a plain name of 3 to 40 letters, digits and spaces, for example: new "Office laptop"'
     }
     $slug = Get-Slug $Name
-    $allowed = Get-Allowed
+    $allowed = @(Get-Allowed)
     if (Test-Path (Join-Path $AllowedDir "$slug.pem")) {
         Stop-With "There is already a certificate for '$Name'. To replace it: revoke `"$Name`", then new `"$Name`"."
     }
@@ -241,7 +241,7 @@ function New-Device {
 }
 
 function Show-List {
-    $allowed = Get-Allowed
+    $allowed = @(Get-Allowed)
     if ($allowed.Count -eq 0) {
         Write-Host 'No devices yet. Make the first with:  .\deploy\device-cert.ps1 new "Office laptop"'
         return

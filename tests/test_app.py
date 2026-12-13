@@ -24,6 +24,7 @@ from app.models import (
     WorkerPayment,
     WorkerPaymentEdit,
 )
+from app.services.schedule import plan_day
 from app.services.totals import house_finance, project_totals, supplier_balances, worker_balances
 from app.util import monday_of, today
 
@@ -652,6 +653,11 @@ def test_every_money_entry_asks_before_saving(owner, db):
     expense = db.scalar(select(Expense))
     payment = db.scalar(select(CustomerPayment))
     last_week = (TODAY - timedelta(days=7)).isoformat()
+    # The sample crew works Monday to Friday, and Home offers its confirm buttons only
+    # for people planned today. So that this passes on a weekend too, plan one for today.
+    if db.scalar(select(func.count()).select_from(WorkDay).where(WorkDay.date == TODAY)) == 0:
+        plan_day(db, worker, project.id, TODAY)
+        db.commit()
     expected = {
         f"/project/{project.id}/finance": [
             "Add this payment from the client?", "Change the agreed price for", "Void this payment of",

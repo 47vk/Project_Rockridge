@@ -280,7 +280,7 @@ if ! getent ahosts "$DOMAIN" >/dev/null 2>&1; then
   warn "$DOMAIN does not resolve yet. Create its A record; Caddy fetches the HTTPS certificate once it does."
 fi
 
-has_user="$(as_ridge sqlite3 "$DATA_DIR/ridge.db" 'SELECT count(*) FROM users;' 2>/dev/null || echo 0)"
+has_user="$(as_ridge sqlite3 "$DATA_DIR/ridge.db" 'SELECT count(*) FROM "user";' 2>/dev/null || echo 0)"
 
 say "Done"
 note "Address:            https://$DOMAIN"

@@ -78,6 +78,7 @@ python -m pytest tests
 - Settings: business name, expense categories, password, active sessions
 - Download full backup from Settings: one zip, protected with a backup password (AES-256), holding the database, uploaded files and spreadsheets of every expense, work day and payment
 - An audit record of every change
+- A handover command that clears everything entered while testing and keeps the set-up (business name, expense categories, quote settings, logo); the old database is kept beside the new one
 - Everything for the server, in `deploy/`: device certificates for three devices, server setup, deploys with automatic roll-back, the nightly encrypted backup to Spaces, restore, and a heartbeat
 
 ## Putting it on the server

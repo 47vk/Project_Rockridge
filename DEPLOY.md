@@ -226,6 +226,66 @@ Replace one the same way as a lost device: revoke it, make a new one, send the l
 There, the `ridge` command does the common things: `ridge status`, `ridge logs`,
 `ridge devices`, `ridge backup-now`.
 
+## Handing the system over to the owner
+
+Do these in order, once testing is finished.
+
+**1. Clear what was entered while testing.**
+
+```powershell
+.\deploy\push.ps1 clear-entries
+```
+
+It lists what is about to go and asks you to type `CLEAR`. Projects, expenses, the
+schedule, workers, suppliers, payments, quotes, the record of changes, the test login and
+the backup password are cleared. The set-up is kept: the business name, expense
+categories, everything under Settings > Quotes, and the logo. The old database is moved
+into a folder on the server beside the new one, not deleted, and the command names it.
+
+**2. Create the owner's login.**
+
+```powershell
+.\deploy\push.ps1 user
+```
+
+Give the owner this password as a starting one. They change it themselves under
+Settings > Password the first time they log in.
+
+**3. Swap your test device for the owner's three.**
+
+```powershell
+.\deploy\device-cert.ps1 revoke "Developer laptop"
+```
+
+Then `new` once for each of the owner's devices, and send the list:
+
+```powershell
+.\deploy\push.ps1 devices
+```
+
+Install each certificate on its device (step 5 above), check each one opens the site,
+then delete the `.p12` files and their password files.
+
+**4. The owner sets the backup password** under Settings > Backups and downloads a first
+backup, so that only they know it.
+
+**5. Give the owner, for their password manager:** the address; the `secrets` folder and
+the passphrase of the device authority; `secrets\backup-private-key.txt`; and
+`deploy\settings.conf`. Keep your own copies if you will go on issuing certificates and
+sending updates.
+
+**6. The owner's DigitalOcean account:** two-factor sign-in on, and your access through
+a team invitation of your own rather than the owner's sign-in.
+
+The copies of the test data left on the server can be deleted once the owner is happy.
+From a terminal on the server (`.\deploy\push.ps1 ssh`):
+
+```
+rm -rf /var/lib/ridge/before-*
+```
+
+The test backups in the bucket hold only test data and delete themselves after 14 days.
+
 ## Restoring from a backup
 
 Restoring replaces the live data. What was there is not deleted: it is moved to a folder

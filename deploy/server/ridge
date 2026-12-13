@@ -12,6 +12,7 @@ ridge set-password      set a new login password and log every device out
 ridge devices           the devices allowed to connect, and when their certificates end
 ridge backup-now        run the nightly backup now
 ridge restore FILE [KEY]   put a backup back (see DEPLOY.md, "Restoring from a backup")
+ridge clear-entries     before handover: clear what was entered while testing, keep the set-up
 ridge logs              the app's recent log lines
 EOF
 }
@@ -69,6 +70,23 @@ case "$command" in
   restore)
     need_root
     exec bash "$TOOLS/restore.sh" "$@"
+    ;;
+  clear-entries)
+    # Projects, expenses, payments, quotes and the login go; the set-up stays. The old
+    # database is moved into a folder beside the new one, so this can be undone.
+    need_root
+    [ -f "$DATA_DIR/ridge.db" ] || die "There is no database to clear."
+    say "Stopping the app while the entries are cleared"
+    systemctl stop ridge
+    if app_cli clear-entries "$@"; then
+      systemctl start ridge
+      wait_healthy 30 || die "The app did not start again. See: ridge logs"
+      note "The app is running again, empty. Create the login next: ridge init-user"
+    else
+      systemctl start ridge
+      wait_healthy 30 || true
+      die "Nothing was cleared. The app is running again as it was."
+    fi
     ;;
   logs)
     need_root

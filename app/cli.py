@@ -3,6 +3,8 @@
     python -m app.cli init-user        create the single owner login
     python -m app.cli set-password     reset the password and log every device out
     python -m app.cli seed-demo        fill an empty database with sample data
+    python -m app.cli clear-entries    before handover: clear what was entered, keep the set-up
+                                       (stop the app first; the old database is kept beside it)
 """
 from __future__ import annotations
 
@@ -200,9 +202,44 @@ def seed_demo(args) -> None:
     print("Demo data added.")
 
 
+def clear_entries(args) -> None:
+    """Before handover: empty the system of everything entered, keeping how it is set up."""
+    from .services import handover
+
+    settings = get_settings()
+    if not settings.db_path.exists():
+        sys.exit(f"There is no database at {settings.db_path}.")
+    labels = {
+        "projects": "projects", "expenses": "expenses", "work_days": "work days", "workers": "workers",
+        "suppliers": "suppliers", "customer_payments": "payments from customers",
+        "worker_payments": "payments to workers", "supplier_payments": "payments to suppliers", "quotes": "quotes",
+    }
+    print("This clears everything that was ENTERED:")
+    for table, count in handover.entry_counts(settings.data_dir).items():
+        print(f"  {count:>6}  {labels[table]}")
+    print("  and the login, the record of changes and the backup password.")
+    print("It KEEPS how the system is set up: the business name, expense categories,")
+    print("everything under Settings > Quotes, and the logo.")
+    print("The old database is moved into a folder beside it, not deleted.")
+    if not args.yes:
+        if input("\nType CLEAR to go ahead: ").strip() != "CLEAR":
+            sys.exit("Nothing was changed.")
+    result = handover.clear_entries(settings.data_dir)
+    kept = result["kept"]
+    print("\nDone. The system is empty and keeps its set-up:")
+    print(f"  {kept.get('categories', 0)} expense categories, {kept.get('quote_categories', 0)} quote categories "
+          f"with {kept.get('quote_template_items', 0)} items, {kept.get('settings', 0)} settings"
+          f"{', and the logo' if result['logo_kept'] else ''}.")
+    print(f"What was there before is in: {result['aside']}")
+    print("There is no login now. Create one with: init-user")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="Ridge Finance setup commands")
     sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("clear-entries", help="before handover: clear what was entered, keep the set-up")
+    p.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    p.set_defaults(func=clear_entries)
     p = sub.add_parser("init-user", help="create the owner login")
     p.add_argument("--username", default="owner")
     p.set_defaults(func=init_user)

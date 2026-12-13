@@ -11,6 +11,8 @@
     .\deploy\push.ps1 devices    send the list of allowed devices (after device-cert.ps1)
     .\deploy\push.ps1 user       create the login; asks for a password
     .\deploy\push.ps1 password   set a new login password and log every device out
+    .\deploy\push.ps1 clear-entries   before handover: clear what was entered while testing,
+                                 keep the set-up; asks you to type CLEAR
     .\deploy\push.ps1 status     how the server is doing
     .\deploy\push.ps1 ssh        open a terminal on the server
 
@@ -18,7 +20,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('setup', 'deploy', 'devices', 'user', 'password', 'status', 'ssh', 'help')]
+    [ValidateSet('setup', 'deploy', 'devices', 'user', 'password', 'clear-entries', 'status', 'ssh', 'help')]
     [string]$Action = 'help',
     [switch]$SkipTests,
     # Only builds the upload and says where it is; nothing is sent. For checking.
@@ -222,6 +224,7 @@ switch ($Action) {
     }
     'user' { & ssh @SshOptions -t "root@$server" 'ridge init-user' }
     'password' { & ssh @SshOptions -t "root@$server" 'ridge set-password' }
+    'clear-entries' { & ssh @SshOptions -t "root@$server" 'ridge clear-entries' }
     'status' { & ssh @SshOptions "root@$server" 'ridge status' }
     'ssh' { & ssh @SshOptions "root@$server" }
 }

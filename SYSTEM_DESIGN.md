@@ -357,7 +357,7 @@ ridge/
     money.py           cents and day-pay helpers
     auth.py            login, sessions, CSRF, device name from Caddy
     web.py             templates, redirects, form helpers
-    cli.py             init-user, set-password, seed-demo
+    cli.py             init-user, set-password, seed-demo, clear-entries
     routes/            home, projects, expenses, schedule, workers,
                        suppliers, quotes, reports, settings
     services/          balances, project totals, schedule, CSV exports,

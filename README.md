@@ -92,7 +92,9 @@ python -m pytest tests
 .\deploy\push.ps1 setup
 ```
 
-The server scripts have been checked on this laptop but not yet run on a real droplet.
+The setup, a deploy, the nightly backup and a restore have all been run on the real droplet.
+Still to be confirmed there: a device opening the site in a browser, which waits for the
+address to exist in DNS.
 
 ## Not built yet
 

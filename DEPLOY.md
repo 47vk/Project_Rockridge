@@ -8,11 +8,13 @@ and how to look after it afterwards. Everything is done from this laptop with tw
 | `deploy\device-cert.ps1` | Makes the certificate each allowed device needs |
 | `deploy\push.ps1` | Sends things to the server and runs them there |
 
-**Where this stands.** The scripts were checked on this laptop: every server script
-parses, the upload is packed correctly, and the device certificates were proven to admit
-allowed devices and turn away everyone else on a real TLS connection. They have not yet
-been run against a real droplet, so the first `push.ps1 setup` is that test. It changes
-nothing outside the droplet and can be run again as often as needed.
+**Where this stands.** Everything in this guide except the browser test has been run on
+the real droplet (December 2026): the setup, the firewall, a deploy, the nightly backup
+to Spaces and a restore from it. Checked from outside, only SSH and the web ports are
+open, plain http only redirects, and nothing answers without a device certificate. Two
+things are still to be confirmed once the address exists in DNS: the HTTPS certificate
+being issued, and a device opening the site with its certificate. No phone has been
+tried yet.
 
 ## What you end up with
 

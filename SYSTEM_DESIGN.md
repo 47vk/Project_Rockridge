@@ -392,6 +392,6 @@ Tests cover day pay, the three balances and project totals with exact expected c
 
 The app in this folder runs locally and covers stages 2 to 4: login, both project sections, expenses, the labour schedule, workers, suppliers, customer payments, reports and CSV export. See [README.md](README.md) for how to run it.
 
-The full backup download and everything on the server side of stage 1 are built as well: the device certificates, the server setup, deploys with roll-back, the nightly backup, restore and the heartbeat, all in `deploy/`. The server scripts have been checked on the laptop (they parse, the upload is packed correctly, and the certificates were shown to admit allowed devices and refuse all others on a real TLS connection) but have not yet been run on a real droplet.
+The full backup download and everything on the server side of stage 1 are built as well: the device certificates, the server setup, deploys with roll-back, the nightly backup, restore and the heartbeat, all in `deploy/`. The setup, a deploy, the nightly backup to Spaces and a restore from it have been run on the real droplet (December 2026), and from outside only SSH and the web ports answer. The certificates were shown on the laptop to admit allowed devices and refuse all others on a real TLS connection; the same test in a browser against the droplet waits for the address to exist in DNS.
 
 Not built yet: receipt photos, the audit log screen (changes are recorded but there is no page to read them), the chart on Home, and automatic tests on every change (CI).

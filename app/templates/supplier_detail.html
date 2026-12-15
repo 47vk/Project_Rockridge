@@ -58,7 +58,7 @@
 
 <section class="panel">
   <div class="panel-head"><h2>Payments made</h2></div>
-  {{ m.payments_table(payments, '/supplier-payments') }}
+  {{ m.payments_table(payments, '/supplier-payments', 'What is owed to ' ~ s.name) }}
 </section>
 
 <section class="panel">
@@ -71,5 +71,11 @@
     <label class="check"><input type="checkbox" name="archived" value="1" {{ 'checked' if s.archived }}> Archived</label>
     <button class="btn">Save</button>
   </form>
+</section>
+
+<section class="danger-zone">
+  <h2>Delete this supplier</h2>
+  <p class="hint">To stop offering {{ s.name }} on new expenses, tick Archived above: everything is kept. A supplier can be deleted only when no expenses and no payments are under it, so that what was bought and what is owed never disappears.</p>
+  <p class="danger-link"><a href="/suppliers/{{ s.id }}/delete">Delete {{ s.name }}…</a></p>
 </section>
 {% endblock %}

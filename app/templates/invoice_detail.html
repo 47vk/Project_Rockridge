@@ -1,0 +1,86 @@
+{# A saved invoice, shown exactly as it prints: each page of its PDF as a picture. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/invoices">Invoices</a> / {{ invoice.date|longdate }}</p>
+    <h1>Invoice #{{ invoice.number }}
+      {% if invoice.is_paid %}<span class="tag tag-black">Paid</span>{% else %}<span class="tag tag-red">Unpaid</span>{% endif %}
+    </h1>
+    <p class="lede">
+      {% if invoice.customer_name %}<b>{{ invoice.customer_name }}</b> · {% endif %}
+      {{ invoice.address }}{% if invoice.city %} · {{ invoice.city }}{% endif %} ·
+      total <b>{{ invoice.total_cents|money }}</b>
+      <span>{% if invoice.tax_rate_bp is not none %}including HST {{ invoice.tax_rate_text }}% ({{ invoice.tax_cents|money }}){% else %}no HST added{% endif %}</span>
+      {% if invoice.quote_number %}<span>· from quote #{{ invoice.quote_number }}</span>{% endif %}
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/invoices/{{ invoice.id }}/edit">Edit</a>
+    <a class="btn btn-primary" href="/invoices/{{ invoice.id }}/pdf?download=1">Download PDF</a>
+  </div>
+</div>
+
+{% if not hst_number %}
+<p class="callout">No HST/GST number is set, so none prints on this invoice. <a href="/settings/quotes#invoices">Add it in Settings</a> once and every invoice carries it, this one included.</p>
+{% endif %}
+
+{% if pages %}
+<div class="sheets" id="view">
+  {% for n in range(1, pages + 1) %}
+  <figure class="sheet">
+    <img src="/invoices/{{ invoice.id }}/page/{{ n }}.png?v={{ invoice.updated_at.timestamp()|int }}-{{ asset_v }}"
+         width="1224" height="1584" alt="Page {{ n }} of invoice #{{ invoice.number }}" {{ 'loading=lazy' if n > 1 }}>
+    <figcaption>Page {{ n }} of {{ pages }}</figcaption>
+  </figure>
+  {% endfor %}
+</div>
+<p class="hint sheets-note">
+  This is the PDF, page by page. To print it or send it on, use Download PDF, or
+  <a href="/invoices/{{ invoice.id }}/pdf" target="_blank" rel="noopener">open the PDF file in a new tab</a>
+  if your browser can show PDFs.
+</p>
+{% else %}
+<p class="empty">
+  The preview is not available on this computer. Use Download PDF, or
+  <a href="/invoices/{{ invoice.id }}/pdf" target="_blank" rel="noopener">open the PDF file in a new tab</a>.
+</p>
+{% endif %}
+
+<section class="panel" id="paid">
+  <div class="panel-head"><h2>Paid or unpaid</h2></div>
+  {% if invoice.is_paid %}
+  <p>Marked as <b>paid on {{ invoice.paid_on|longdate }}</b>.</p>
+  <form method="post" action="/invoices/{{ invoice.id }}/unpaid">
+    {{ m.csrf() }}
+    <button class="btn"
+      data-confirm="Mark invoice #{{ invoice.number }} as unpaid again?&#10;Total: {{ invoice.total_cents|money }}&#10;It goes back among the invoices not yet paid. No payment is changed."
+      data-confirm-label="Yes, mark unpaid">Mark as unpaid</button>
+  </form>
+  {% else %}
+  <p>Not marked as paid.</p>
+  <form method="post" action="/invoices/{{ invoice.id }}/paid" class="form-row">
+    {{ m.csrf() }}
+    <label>Paid on <input type="date" name="paid_on" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+    <button class="btn btn-primary"
+      data-confirm="Mark invoice #{{ invoice.number }} as paid?&#10;Total: {{ invoice.total_cents|money }}&#10;Paid on: {paid_on}&#10;This only marks the invoice. It records no payment: enter the money on the project's Finance tab."
+      data-confirm-label="Yes, mark paid">Mark as paid</button>
+  </form>
+  {% endif %}
+  <p class="hint">The mark is your own note on the invoice, so the list shows which are still outstanding. It does not record a payment and changes no total anywhere. Money a client pays is entered on the project's Finance tab.</p>
+</section>
+
+<section class="panel danger-zone" id="remove">
+  <div class="panel-head"><h2>Remove this invoice</h2></div>
+  <p class="hint">An invoice that was sent to a client is a record worth keeping: to correct one, use Edit instead. Delete is for an invoice written by mistake. It is removed for good; a line in the history keeps its number, who it was for, its total and why it went.</p>
+  <form method="post" action="/invoices/{{ invoice.id }}/delete" class="form-row">
+    {{ m.csrf() }}
+    <label class="grow">Reason
+      <input name="reason" required maxlength="300" placeholder="Why it is being deleted">
+    </label>
+    <button class="btn"
+      data-confirm="Delete invoice #{{ invoice.number }}?&#10;{{ invoice.address }}&#10;Total: {{ invoice.total_cents|money }}{{ ', marked paid' if invoice.is_paid else ', not marked paid' }}&#10;It is removed for good. Only a line in the history remains. Its number is not given to another invoice.&#10;Reason: {reason}"
+      data-confirm-label="Yes, delete it">Delete invoice</button>
+  </form>
+</section>
+{% endblock %}

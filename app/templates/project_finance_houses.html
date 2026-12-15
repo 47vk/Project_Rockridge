@@ -127,6 +127,9 @@
                     {{ m.edit_history(pay) }}
                     {% if pay.voided_at %}
                     <p class="hint">Voided: {{ pay.void_reason }}</p>
+                    <div class="pay-tools">
+                      {{ m.delete_form('/customer-payments/' ~ pay.id ~ '/delete', what='voided payment of ' ~ pay.amount_cents|money) }}
+                    </div>
                     {% else %}
                     <div class="pay-tools">
                       <a href="/customer-payments/{{ pay.id }}/edit">Change amount or date</a>
@@ -139,6 +142,8 @@
                         </form>
                       </details>
                       {{ m.void_form('/customer-payments/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
+                      {{ m.delete_form('/customer-payments/' ~ pay.id ~ '/delete', what='payment of ' ~ pay.amount_cents|money,
+                                       effect='What house ' ~ h.house_number ~ ' has paid goes down by ' ~ pay.amount_cents|money ~ ', so what it still owes goes up.') }}
                     </div>
                     {% endif %}
                   </div>
@@ -149,6 +154,7 @@
               {% else %}
               <p class="empty">No payments from this house yet.</p>
               {% endif %}
+              <p class="danger-link"><a href="/houses/{{ h.id }}/delete">Delete house {{ h.house_number }}…</a> <span class="sub">Its payments are kept and wait to be given to another house; its expenses stay with the project.</span></p>
             </details>
           </td>
         </tr>

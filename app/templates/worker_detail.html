@@ -17,7 +17,7 @@
 <section class="panel" id="payments">
   <div class="panel-head"><h2>Pay {{ w.name }}</h2></div>
   {{ m.payment_form('/workers/' ~ w.id ~ '/payments', 'Record payment', w.name) }}
-  {{ m.payments_table(payments, '/worker-payments') }}
+  {{ m.payments_table(payments, '/worker-payments', 'What ' ~ w.name ~ ' is owed') }}
 </section>
 
 <section class="panel">
@@ -28,7 +28,7 @@
   {% if days %}
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Date</th><th>Project</th><th>Day</th><th>Status</th><th class="num">Rate</th><th class="num">Pay</th></tr></thead>
+      <thead><tr><th>Date</th><th>Project</th><th>Day</th><th>Status</th><th class="num">Rate</th><th class="num">Pay</th><th></th></tr></thead>
       <tbody>
         {% for d in days %}
         <tr class="{{ 'is-muted' if d.status != 'worked' }}">
@@ -38,6 +38,10 @@
           <td><span class="tag {{ 'tag-black' if d.status == 'worked' else 'tag-muted' }}">{{ d.status|capitalize }}</span></td>
           <td class="num">{{ d.rate_cents|money }}</td>
           <td class="num">{{ d.pay_cents|money }}</td>
+          <td class="row-actions">
+            {{ m.delete_form('/schedule/day/' ~ d.id, '/workers/' ~ w.id, what='day of ' ~ d.date|longdate, fields={'action': 'delete'},
+                             effect=('What ' ~ w.name ~ ' is owed goes down by ' ~ d.pay_cents|money ~ '.') if d.status == 'worked' else '') }}
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -60,5 +64,11 @@
       data-confirm="Save these details for {name}?&#10;Day rate was: {{ w.day_rate_cents|money }}&#10;Day rate now: {day_rate}&#10;Days already confirmed keep their old rate.">Save</button>
   </form>
   <p class="hint">A new day rate applies to days confirmed from now on. Days already confirmed keep the rate they were confirmed at.</p>
+</section>
+
+<section class="danger-zone">
+  <h2>Delete this worker</h2>
+  <p class="hint">To stop offering {{ w.name }} on the schedule, untick Active above: everything is kept. A worker can be deleted only when no confirmed days and no payments are under them, so that pay earned or paid never disappears.</p>
+  <p class="danger-link"><a href="/workers/{{ w.id }}/delete">Delete {{ w.name }}…</a></p>
 </section>
 {% endblock %}

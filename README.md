@@ -68,8 +68,15 @@ python -m pytest tests
 - Two quote layouts, chosen per quote: the project format (project total, a table per category) and the fence format (a "For" block, one table headed "Your cost", then the total)
 - HST as a tick box on each quote, on either layout, worked out in dollars on both; the rate is a setting and a saved quote keeps its own
 - Every quote gets a number no other quote has; the list can be searched by number, address, city or customer
+- The customer's name and the subtotal, tax and total print in bold on quotes and invoices
+- Address suggestions on the quote and invoice forms, from addresses and job names already in the system (earlier quotes, invoices and projects); nothing is sent to any outside address service
 - Comments per category: a quote's comments are filled in from the categories ticked on it (a category's own list, or the usual comments when it has none), and can still be changed on the quote
-- Quote settings: company details, logo, HST rate, usual comments, and the categories quotes are built from, each with its items and its own comments
+- Quote and invoice settings: company details, logo, HST rate, usual comments, and the categories quotes and invoices are built from, each with its items and its own comments
+- Invoices, in the business's own invoice layout: written on the quote form or filled in from a quote with Make an invoice; headed INVOICE with the HST/GST number, an optional note under the total, no comments page
+- Invoice details set once in Settings and used until changed: HST/GST number, next invoice number, usual note
+- Invoices have their own number series, and a number is never given to a second invoice, even after one is deleted
+- A Paid / Unpaid mark on each invoice, with the unpaid total on the list. An invoice is a document only: the mark records no payment and no balance changes; client payments stay on the project's Finance tab
+- Deleting an invoice needs a reason and leaves a line in the history
 - Expenses per project, per house or general; paid now or on a supplier's account; returns; duplicate warning; void with a reason
 - Weekly labour schedule: plan, copy last week, confirm each day as full, half or absent
 - Workers with day rates, pay earned, payments and balance
@@ -77,8 +84,11 @@ python -m pytest tests
 - Reports for any period, CSV exports, print styles
 - Settings: business name, expense categories, password, active sessions
 - Download full backup from Settings: one zip, protected with a backup password (AES-256), holding the database, uploaded files and spreadsheets of every expense, work day and payment
+- Delete, beside Void: an expense, payment or confirmed work day with a reason, the alert saying what it changes
+- Deleting a project, house, worker or supplier never removes money that involves someone else: a project's expenses and confirmed work days are kept and moved to General, a house's payments wait to be given to another house, and a project with client payments, or a worker or supplier with money entries, cannot be deleted until those are dealt with. A page shows what would happen first, and the name is typed to confirm
+- A History page of everything deleted: what it was, when, from which device and why. The entries are gone; the history of them is kept and cannot be changed
 - An audit record of every change
-- A handover command that clears everything entered while testing and keeps the set-up (business name, expense categories, quote settings, logo); the old database is kept beside the new one
+- A handover command that clears everything entered while testing and keeps the set-up (business name, expense categories, quote and invoice settings, logo); the old database is kept beside the new one
 - Everything for the server, in `deploy/`: device certificates for three devices, server setup, deploys with automatic roll-back, the nightly encrypted backup to Spaces, restore, and a heartbeat
 
 ## Putting it on the server
@@ -94,13 +104,13 @@ python -m pytest tests
 ```
 
 The setup, a deploy, the nightly backup and a restore have all been run on the real droplet.
-Still to be confirmed there: a device opening the site in a browser, which waits for the
-address to exist in DNS.
+A Windows laptop and a Mac have each opened the site with their device certificates, and a
+request without one is refused. Not yet tried: a phone.
 
 ## Not built yet
 
 - Receipt photos
-- Audit log screen (changes are recorded, but there is no page to read them)
+- A screen for the rest of the audit record (changes other than deletions are recorded, but there is no page to read them)
 - The 12-month chart on Home
 - Tests and a dependency audit that run by themselves on GitHub at every change (the design's GitHub Actions step); `push.ps1` runs the tests on the laptop before each deploy instead
 

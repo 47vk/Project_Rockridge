@@ -1,16 +1,51 @@
-"""Quotations: the business details and templates behind them, and reading the quote form."""
+"""Quotations: the business details and templates behind them, and reading the quote form.
+
+An invoice is built on the same form from the same categories, so what the two share
+lives here and takes a `doc` saying which it is (QUOTE or INVOICE). What only an invoice
+has is in services/invoices.py.
+"""
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..db import get_setting, set_setting
-from ..models import Quote, QuoteCategory, QuoteLine, QuoteSection, QuoteTemplateItem
+from ..models import (
+    Invoice,
+    InvoiceLine,
+    InvoiceSection,
+    Project,
+    Quote,
+    QuoteCategory,
+    QuoteLine,
+    QuoteSection,
+    QuoteTemplateItem,
+)
 from ..money import parse_cents
 from ..util import parse_date
+
+
+@dataclass(frozen=True)
+class DocKind:
+    """Which of the two documents is being read or written."""
+
+    word: str  # "quote" or "invoice", as it is said in messages
+    model: type
+    section: type
+    line: type
+    layout: str  # the layout a new one starts with
+
+    @property
+    def number_setting(self) -> str:
+        return f"{self.word}_next_number"
+
+
+QUOTE = DocKind("quote", Quote, QuoteSection, QuoteLine, "sections")
+INVOICE = DocKind("invoice", Invoice, InvoiceSection, InvoiceLine, "simple")
 
 # What goes on every quote, editable under Settings > Quotes. These starting values
 # are the ones on the business's existing quotation.
@@ -141,6 +176,88 @@ def categories(db: Session) -> list[QuoteCategory]:
     return list(db.scalars(select(QuoteCategory).order_by(QuoteCategory.position, QuoteCategory.id)))
 
 
+# ---------- address suggestions ----------
+#
+# As an address is typed on a quote, the ones already in the system are offered. They
+# come from this database only: nothing is sent to, or asked of, any outside service.
+
+def _like(text: str) -> str:
+    """`text` as a pattern that matches it anywhere, with % and _ taken literally."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def _address_key(text: str) -> str:
+    """For comparing addresses: lower case, single spaces, no leading '#'."""
+    return " ".join(text.lower().split()).lstrip("# ")
+
+
+def past_addresses(db: Session, text: str, limit: int = 8) -> list[dict]:
+    """Addresses and job names already used that contain `text`, best match first.
+
+    Past quotes and invoices are searched by address and by customer name, then projects
+    by name. Each address is offered once, with the city and customer it was last used
+    with. Those that start with what was typed come first, then those that contain it,
+    then those found by customer name; within each, the most recent first.
+    """
+    text = " ".join(text.split())[:80]
+    if len(text) < 2:
+        return []
+    like = _like(text)
+    wanted = _address_key(text)
+    found: list[tuple[int, int, dict]] = []
+    seen: set[str] = set()
+
+    def offer(address: str, city: str, customer: str, note: str) -> None:
+        key = _address_key(address)
+        if not key or key in seen:
+            return
+        seen.add(key)
+        if key.startswith(wanted):
+            rank = 0
+        elif wanted in key:
+            rank = 1
+        else:
+            rank = 2  # found by the customer's name
+        found.append((rank, len(found), {"address": address, "city": city, "customer": customer, "note": note}))
+
+    used: list[tuple] = []
+    for doc in (QUOTE, INVOICE):
+        model = doc.model
+        rows = db.execute(
+            select(model.date, model.number, model.address, model.city, model.customer_name)
+            .where(or_(model.address.ilike(like, escape="\\"), model.customer_name.ilike(like, escape="\\")))
+            .order_by(model.date.desc(), model.id.desc())
+            .limit(200)
+        )
+        used += [(day, doc.word.capitalize(), number, address, city, customer)
+                 for day, number, address, city, customer in rows]
+    # The most recent first, whichever of the two it was on. Within a day the order they
+    # were read in is kept: quotes before invoices, and each newest first.
+    used.sort(key=lambda entry: entry[0], reverse=True)
+    for day, word, number, address, city, customer in used:
+        offer(address, city, customer, f"{word} #{number}, {day:%b} {day.year}")
+    projects = db.execute(
+        select(Project.name, Project.customer_name)
+        .where(or_(Project.name.ilike(like, escape="\\"), Project.customer_name.ilike(like, escape="\\")))
+        .order_by(Project.id.desc())
+        .limit(100)
+    )
+    for name, customer in projects:
+        offer(name, "", customer, "Project")
+
+    found.sort(key=lambda entry: (entry[0], entry[1]))
+    return [entry[2] for entry in found[:limit]]
+
+
+def past_cities(db: Session) -> list[str]:
+    """Every city already used on a quote or an invoice, for the City field to offer."""
+    cities: set[str] = set()
+    for model in (Quote, Invoice):
+        found = db.scalars(select(model.city).where(model.city != "").distinct().limit(500))
+        cities.update(" ".join(city.split()) for city in found)
+    return sorted(cities, key=str.lower)
+
+
 # ---------- comments ----------
 #
 # The owner keeps one list of usual comments, and may give any category a list of its
@@ -199,15 +316,16 @@ def starting_comments(db: Session, names: list[str]) -> str:
     return combine_comments(usual_comments(db), [own.get(name.lower(), "") for name in names])
 
 
-def next_number(db: Session) -> str:
-    """A number no other quote has, offered on every new quote.
+def next_number(db: Session, doc: DocKind = QUOTE) -> str:
+    """A number no other quote has, offered on every new quote. The same for invoices,
+    which have a series of their own: a quote and an invoice may share a number.
 
     It starts from the next number set in Settings when there is one. Otherwise it
     follows on from the highest number used so far, or starts at 1001. Either way it
     is moved past any number already taken, so two quotes never share one.
     """
-    used = set(db.scalars(select(Quote.number)))
-    candidate = get_setting(db, "quote_next_number", "").strip()
+    used = set(db.scalars(select(doc.model.number)))
+    candidate = get_setting(db, doc.number_setting, "").strip()
     if not candidate:
         numeric = [int(number) for number in used if number.isdigit()]
         candidate = str(max(numeric) + 1) if numeric else FIRST_NUMBER
@@ -236,12 +354,24 @@ def parse_rate(text: str) -> int:
     return basis_points
 
 
-def remember_number(db: Session, number: str) -> None:
+def remember_number(db: Session, number: str, doc: DocKind = QUOTE) -> None:
     """Where numbering is switched on in Settings, the next quote starts one higher
-    than the one just saved. Where it is not, the field stays empty every time."""
-    current = get_setting(db, "quote_next_number", "").strip()
-    if current.isdigit() and number.isdigit() and int(number) >= int(current):
-        set_setting(db, "quote_next_number", str(int(number) + 1).zfill(len(number)))
+    than the one just saved. Where it is not, the field stays empty every time.
+
+    Invoices always remember: the next number in Settings moves past every invoice
+    saved, so the number of an invoice that was sent out is never given to another one,
+    even after the first is deleted.
+    """
+    current = get_setting(db, doc.number_setting, "").strip()
+    if not number.isdigit():
+        return
+    if current.isdigit():
+        if int(number) >= int(current):
+            set_setting(db, doc.number_setting, str(int(number) + 1).zfill(len(number)))
+    elif doc is INVOICE and not current:
+        used = [int(n) for n in db.scalars(select(Invoice.number)) if n.isdigit()]
+        highest = max(used + [int(number)])
+        set_setting(db, doc.number_setting, str(highest + 1).zfill(len(number)))
 
 
 # ---------- quantities ----------
@@ -376,6 +506,19 @@ def read_quote_form(db: Session, f: dict[str, str], *, editing: Quote | None = N
     Returns the quote's own fields, its sections (each with its lines) and a list of
     problems. A row goes on the quote only when a quantity is typed in it.
     """
+    head, sections, errors = read_form(db, f, editing=editing, doc=QUOTE)
+    head["comments"] = f.get("comments", "")[:6000]
+    # The page changes the comments as categories are ticked. A browser with scripts
+    # switched off cannot, so when a new quote's comments come back exactly as the form
+    # first showed them, they are filled in here from what was ticked.
+    if editing is None and not f.get("comments_live") and same_comments(head["comments"], starting_comments(db, [])):
+        head["comments"] = starting_comments(db, [section["name"] for section in sections])[:6000]
+    return head, sections, errors
+
+
+def read_form(db: Session, f: dict[str, str], *, editing=None, doc: DocKind = QUOTE) -> tuple[dict, list[dict], list[str]]:
+    """What the quote form and the invoice form share: the number, date, who it is for,
+    the layout, HST, and the sections with their rows."""
     errors: list[str] = []
     # HST: ticked means add it. A quote that already carries a rate keeps that rate when
     # it is saved again; a newly ticked one takes the rate now in Settings.
@@ -387,23 +530,22 @@ def read_quote_form(db: Session, f: dict[str, str], *, editing: Quote | None = N
         "address": f.get("address", "")[:160],
         "city": f.get("city", "")[:160],
         "customer_name": f.get("customer_name", "")[:120],
-        "comments": f.get("comments", "")[:6000],
-        "layout": f.get("layout") if f.get("layout") in LAYOUTS else "sections",
+        "layout": f.get("layout") if f.get("layout") in LAYOUTS else doc.layout,
         "tax_rate_bp": tax,
         "date": None,
     }
     if not head["number"]:
-        errors.append("Enter the quote number.")
+        errors.append(f"Enter the {doc.word} number.")
     else:
-        clash = db.scalar(select(Quote).where(Quote.number == head["number"]))
+        clash = db.scalar(select(doc.model).where(doc.model.number == head["number"]))
         if clash is not None and (editing is None or clash.id != editing.id):
-            errors.append(f"Quote #{head['number']} already exists. Use another number.")
+            errors.append(f"{doc.word.capitalize()} #{head['number']} already exists. Use another number.")
     if not head["address"]:
-        errors.append("Enter the address or job name that goes under the quote number.")
+        errors.append(f"Enter the address or job name that goes under the {doc.word} number.")
     try:
         head["date"] = parse_date(f.get("date"))
         if head["date"] is None:
-            errors.append("Enter the quote date.")
+            errors.append(f"Enter the {doc.word} date.")
     except ValueError as exc:
         errors.append(str(exc))
 
@@ -459,43 +601,42 @@ def read_quote_form(db: Session, f: dict[str, str], *, editing: Quote | None = N
         sections.append({"name": name, "kind": kind, "amount_cents": None, "lines": lines})
 
     if not sections:
-        errors.append("Select at least one section for the quote.")
-
-    # The page changes the comments as categories are ticked. A browser with scripts
-    # switched off cannot, so when a new quote's comments come back exactly as the form
-    # first showed them, they are filled in here from what was ticked.
-    if editing is None and not f.get("comments_live") and same_comments(head["comments"], starting_comments(db, [])):
-        head["comments"] = starting_comments(db, [section["name"] for section in sections])[:6000]
+        errors.append(f"Select at least one section for the {doc.word}.")
     return head, sections, errors
 
 
 def apply_quote(quote: Quote, head: dict, sections: list[dict]) -> None:
     """Write the validated form onto the quote, replacing its sections and lines."""
-    quote.number = head["number"]
-    quote.date = head["date"]
-    quote.address = head["address"]
-    quote.city = head["city"]
-    quote.customer_name = head["customer_name"]
+    apply_form(quote, head, sections, QUOTE)
     quote.comments = head["comments"]
-    quote.layout = head["layout"]
-    quote.tax_rate_bp = head["tax_rate_bp"]
-    quote.sections = [
-        QuoteSection(
+
+
+def apply_form(obj, head: dict, sections: list[dict], doc: DocKind) -> None:
+    """Write what the two forms share onto a quote or an invoice."""
+    obj.number = head["number"]
+    obj.date = head["date"]
+    obj.address = head["address"]
+    obj.city = head["city"]
+    obj.customer_name = head["customer_name"]
+    obj.layout = head["layout"]
+    obj.tax_rate_bp = head["tax_rate_bp"]
+    obj.sections = [
+        doc.section(
             position=index,
             name=section["name"],
             kind=section["kind"],
             amount_cents=section["amount_cents"],
-            lines=[QuoteLine(position=n, **line) for n, line in enumerate(section["lines"])],
+            lines=[doc.line(position=n, **line) for n, line in enumerate(section["lines"])],
         )
         for index, section in enumerate(sections)
     ]
 
 
-def file_name(quote: Quote) -> str:
+def file_name(quote, word: str = "Quote") -> str:
     """'Quote 1042 - 12 Example St.pdf', safe for any computer."""
     address = re.sub(r"[^A-Za-z0-9 ._-]+", "", quote.address).strip(" .")
     number = re.sub(r"[^A-Za-z0-9_-]+", "", quote.number)
-    return f"Quote {number}{' - ' + address if address else ''}.pdf"
+    return f"{word} {number}{' - ' + address if address else ''}.pdf"
 
 
 def blank_head(db: Session, today: date) -> dict[str, str]:

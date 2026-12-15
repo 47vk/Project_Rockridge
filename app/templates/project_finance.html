@@ -78,6 +78,9 @@
 
         {% if pay.voided_at %}
         <p class="hint">Voided: {{ pay.void_reason }}</p>
+        <div class="pay-tools">
+          {{ m.delete_form('/customer-payments/' ~ pay.id ~ '/delete', what='voided payment of ' ~ pay.amount_cents|money) }}
+        </div>
         {% else %}
         <div class="pay-tools">
           <a href="/customer-payments/{{ pay.id }}/edit">Change amount or date</a>
@@ -90,6 +93,8 @@
             </form>
           </details>
           {{ m.void_form('/customer-payments/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
+          {{ m.delete_form('/customer-payments/' ~ pay.id ~ '/delete', what='payment of ' ~ pay.amount_cents|money,
+                           effect='What the client has paid goes down by ' ~ pay.amount_cents|money ~ ', so what they still owe goes up.') }}
         </div>
         {% endif %}
       </div>

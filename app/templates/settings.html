@@ -17,10 +17,11 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Quotes</h2></div>
-  <p>The company details, logo, usual comments, and the categories and items a quote is built from.</p>
+  <div class="panel-head"><h2>Quotes and invoices</h2></div>
+  <p>The company details, logo, HST/GST number, usual comments, and the categories and items a quote or an invoice is built from.</p>
   <div class="actions actions-top">
     <a class="btn" href="/settings/quotes">Open quote settings</a>
+    <a class="btn" href="/settings/quotes#invoices">Invoice details</a>
   </div>
 </section>
 
@@ -34,11 +35,17 @@
         <label class="grow"><span class="visually-hidden">Category name</span><input name="name" value="{{ c.name }}" maxlength="60" required></label>
         <label class="check"><input type="checkbox" name="archived" value="1" {{ 'checked' if c.archived }}> Archived</label>
         <button class="btn btn-small">Save</button>
+        {% if category_use.get(c.id) %}
+        <span class="tag tag-muted" title="A category with expenses under it cannot be deleted. Archive it instead.">{{ category_use[c.id] }} expense{{ 's' if category_use[c.id] != 1 }}</span>
+        {% else %}
+        <button class="btn btn-small" formaction="/settings/categories/{{ c.id }}/delete"
+          data-confirm="Delete the category {{ c.name }}?&#10;No expense uses it." data-confirm-label="Yes, delete it">Delete</button>
+        {% endif %}
       </form>
     </li>
     {% endfor %}
   </ul>
-  <p class="hint">An archived category stays on past expenses but is no longer offered on new ones.</p>
+  <p class="hint">An archived category stays on past expenses but is no longer offered on new ones. A category can be deleted only while no expense uses it.</p>
   <form method="post" action="/settings/categories" class="form-row">
     {{ m.csrf() }}
     <label class="grow">New category <input name="name" maxlength="60" required></label>
@@ -104,6 +111,14 @@
     </form>
     <p class="hint">At least {{ backup.min_password }} characters, and different from your login password. Keep it in your password manager: a backup made with it can only be opened with it, even after you change it here.</p>
   </details>
+</section>
+
+<section class="panel" id="history">
+  <div class="panel-head"><h2>History</h2></div>
+  <p>Everything that has been deleted, with when, from which device and why. The entries are gone; the history of them is kept.</p>
+  <div class="actions actions-top">
+    <a class="btn" href="/history">Open the history</a>
+  </div>
 </section>
 
 <section class="panel">

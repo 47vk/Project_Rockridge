@@ -15,6 +15,7 @@
     <div class="topbar-row">
       <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"></span>{{ business_name }}</a>
       <div class="topbar-side">
+        <a href="/history">History</a>
         <a href="/settings" {% if nav == 'settings' %}class="active" aria-current="page"{% endif %}>Settings</a>
         <form method="post" action="/logout">
           {{ m.csrf() }}

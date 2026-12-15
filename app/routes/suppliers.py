@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from ..auth import current_session
 from ..db import get_db
 from ..models import Expense, Supplier, SupplierPayment, SupplierPaymentEdit
+from ..money import format_cents
+from ..services import deleting
 from ..services.audit import audit, snapshot
 from ..services.payments import RESULT_MESSAGE, change_payment, edit_form_values, edit_page
 from ..services.totals import supplier_balances
@@ -212,3 +214,19 @@ def supplier_payment_void(
     audit(db, request, "void", payment, before=before)
     db.commit()
     return redirect(request, back, "Payment voided.")
+
+
+@router.post("/supplier-payments/{payment_id}/delete")
+def supplier_payment_delete(
+    payment_id: int, request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)
+):
+    """Remove a payment to a supplier for good. A line about it stays in the history."""
+    payment = get_or_404(db, SupplierPayment, payment_id)
+    back = f"/suppliers/{payment.supplier_id}"
+    reason = f.get("reason", "")[:300]
+    if not reason:
+        return redirect(request, back, deleting.REASON_NEEDED, "error")
+    amount = format_cents(payment.amount_cents)
+    deleting.delete_entry(db, request, payment, reason)
+    db.commit()
+    return redirect(request, back, f"Payment of {amount} deleted. It is listed in the history.")

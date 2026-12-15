@@ -1,11 +1,12 @@
 """Clearing out what was entered while testing, before the system is handed over.
 
 What is kept is how the system is SET UP: the business name, the expense categories,
-everything under Settings > Quotes (company details, usual comments, categories, their
-items and comments) and the uploaded logo. What goes is everything that was ENTERED:
-projects, houses, expenses, the labour schedule, workers, suppliers, every payment,
-quotes, the record of changes, the login and its sessions, and the backup password,
-so the new owner chooses their own.
+everything under Settings > Quotes and invoices (company details, usual comments,
+categories, their items and comments, the HST/GST number and the usual invoice note)
+and the uploaded logo. What goes is everything that was ENTERED: projects, houses,
+expenses, the labour schedule, workers, suppliers, every payment, quotes, invoices, the
+record of changes, the login and its sessions, and the backup password, so the new
+owner chooses their own.
 
 It is done by building a new, empty database and carrying the set-up across, rather
 than by deleting rows: the database itself refuses to delete an expense or a payment,
@@ -27,7 +28,7 @@ PERSONAL_SETTINGS = ("backup_password", "backup_last_download")
 # What the summary counts, to show what is about to go.
 ENTERED_TABLES = (
     "projects", "expenses", "work_days", "workers", "suppliers",
-    "customer_payments", "worker_payments", "supplier_payments", "quotes",
+    "customer_payments", "worker_payments", "supplier_payments", "quotes", "invoices",
 )
 
 

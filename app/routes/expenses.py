@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from ..auth import current_session
 from ..db import get_db
 from ..models import Category, Expense, ExpenseEdit, House, Project, Supplier, natural_key
-from ..money import parse_cents, plain_amount
+from ..money import format_cents, parse_cents, plain_amount
+from ..services import deleting
 from ..services.audit import audit, snapshot
 from ..util import parse_date, to_int
 from ..web import (
@@ -344,3 +345,22 @@ def expense_void(
     audit(db, request, "void", expense, before=before)
     db.commit()
     return redirect(request, back, "Expense voided.")
+
+
+@router.post("/expenses/{eid}/delete")
+def expense_delete(
+    eid: int, request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)
+):
+    """Remove an expense for good. A line about it, with the reason, stays in the history."""
+    expense = get_or_404(db, Expense, eid)
+    default_next = (
+        f"/project/{expense.project_id}/expenses" if expense.project_id else "/expenses?scope=general"
+    )
+    back = safe_next(f.get("next"), default_next)
+    reason = f.get("reason", "")[:300]
+    if not reason:
+        return redirect(request, back, deleting.REASON_NEEDED, "error")
+    amount = format_cents(expense.amount_cents)
+    deleting.delete_entry(db, request, expense, reason)
+    db.commit()
+    return redirect(request, back, f"Expense of {amount} deleted. It is listed in the history.")

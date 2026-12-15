@@ -8,7 +8,7 @@ import re
 import pytest
 from sqlalchemy import func, select
 
-from app.models import Quote, QuoteCategory, QuoteLine, QuoteTemplateItem
+from app.models import Project, Quote, QuoteCategory, QuoteLine, QuoteTemplateItem
 from app.services import quotes as svc
 from app.services.quotes import parse_qty
 from app.util import today
@@ -583,7 +583,56 @@ def test_each_category_has_its_own_comments(owner, db):
     assert owner.post("/settings/quotes/categories/99999/comments", {"comments": "x"}).status_code == 404
 
 
+def test_address_suggestions_come_from_the_app_itself(owner, db):
+    ask = lambda text: owner.get("/quotes/addresses", params={"q": text}).json()  # noqa: E731
+    assert ask("maple") == []                                    # nothing has been entered yet
+
+    owner.post("/quotes", quote_form(db, FENCE, number="5465", address="#117 Maple street, Drayton.",
+                                     city="Drayton, Ontario", customer_name="Pat Sample"))
+    owner.post("/quotes", quote_form(db, REFERENCE, number="68027", address="4 Maple Syrup Drive", city="Brampton, Ontario"))
+    owner.post("/quotes", quote_form(db, FENCE, number="5466", address="#117 maple  Street, Drayton.",
+                                     city="Drayton, Ontario", customer_name="Pat Sample-Jones"))
+    owner.post("/quotes", quote_form(db, FENCE, number="5467", address="Lot_7, 100% cedar", city="Caledon"))
+    db.add(Project(section="fence", fence_type="single", name="22 Maple Grove Court", customer_name="R. Patel"))
+    db.commit()
+
+    # Each address once, however it was capitalised or spaced, with its latest quote's details.
+    found = ask("maple")
+    assert [f["address"] for f in found] == ["#117 maple  Street, Drayton.", "4 Maple Syrup Drive", "22 Maple Grove Court"]
+    assert found[0] == {"address": "#117 maple  Street, Drayton.", "city": "Drayton, Ontario",
+                        "customer": "Pat Sample-Jones", "note": f"Quote #5466, {TODAY:%b} {TODAY.year}"}
+    assert found[2] == {"address": "22 Maple Grove Court", "city": "", "customer": "R. Patel", "note": "Project"}
+
+    # What starts with the typed text comes first; a leading # does not get in the way.
+    assert [f["address"] for f in ask("117")][0] == "#117 maple  Street, Drayton."
+    assert [f["address"] for f in ask("4 map")] == ["4 Maple Syrup Drive"]
+    # Capitals do not matter. (The copy of #117 typed with two spaces does not contain
+    # "maple s", so the earlier, single-spaced copy is the one offered: still only once.)
+    assert [f["address"] for f in ask("MAPLE S")] == ["4 Maple Syrup Drive", "#117 Maple street, Drayton."]
+    # A customer's name finds their address too.
+    assert [f["address"] for f in ask("pat sam")] == ["#117 maple  Street, Drayton."]
+    assert [f["address"] for f in ask("patel")] == ["22 Maple Grove Court"]
+
+    # One letter is not enough, and % and _ mean themselves, not "anything".
+    assert ask("m") == [] and ask("") == [] and ask("%%") == []
+    assert [f["address"] for f in ask("_7")] == ["Lot_7, 100% cedar"]
+    assert [f["address"] for f in ask("100%")] == ["Lot_7, 100% cedar"]
+
+    # Never more than a handful.
+    for n in range(12):
+        db.add(Project(section="other", name=f"Birchmount unit {n}"))
+    db.commit()
+    assert len(ask("birchmount")) == 8
+
+    # The quote form carries the box, and offers the cities already used.
+    form = owner.get("/quotes/new").text
+    assert 'data-suggest="/quotes/addresses"' in form and 'name="city" value="" maxlength="160" list="past-cities"' in form
+    for city in ("Brampton, Ontario", "Caledon", "Drayton, Ontario"):
+        assert f'<option value="{city}"></option>' in form
+    assert svc.past_cities(db) == ["Brampton, Ontario", "Caledon", "Drayton, Ontario"]
+
+
 def test_quotes_need_login(anon):
-    for url in ("/quotes", "/quotes/new", "/quotes/1/pdf", "/settings/quotes", "/settings/quotes/logo"):
+    for url in ("/quotes", "/quotes/new", "/quotes/1/pdf", "/quotes/addresses?q=maple", "/settings/quotes", "/settings/quotes/logo"):
         response = anon.get(url, follow_redirects=False)
         assert response.status_code == 303 and response.headers["location"] == "/login"

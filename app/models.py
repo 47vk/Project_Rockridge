@@ -478,7 +478,56 @@ class QuoteTemplateItem(Base):
     )
 
 
-class Quote(Base):
+class _DocTotals:
+    """How a quote and an invoice add themselves up. Both have sections and an optional HST rate."""
+
+    @property
+    def subtotal_cents(self) -> int:
+        """Everything on it, before HST."""
+        return sum(section.subtotal_cents for section in self.sections)
+
+    @property
+    def tax_cents(self) -> int:
+        """HST on the subtotal, rounded half up to the cent. Zero when HST is not added."""
+        if self.tax_rate_bp is None:
+            return 0
+        return (self.subtotal_cents * self.tax_rate_bp + 5000) // 10000
+
+    @property
+    def total_cents(self) -> int:
+        """What the customer is asked for: the subtotal, plus HST when it is added."""
+        return self.subtotal_cents + self.tax_cents
+
+    @property
+    def tax_rate_text(self) -> str:
+        """'13' or '14.975': the rate without trailing zeros, for showing as a percentage."""
+        if self.tax_rate_bp is None:
+            return ""
+        return rate_text(self.tax_rate_bp)
+
+
+class _SectionTotals:
+    @property
+    def subtotal_cents(self) -> int:
+        if self.kind == "amount":
+            return self.amount_cents or 0
+        return sum(line.total_cents for line in self.lines)
+
+
+class _LineTotals:
+    @property
+    def total_cents(self) -> int:
+        """Quantity times unit price, rounded half up to the cent."""
+        return (self.qty_hundredths * self.unit_price_cents + 50) // 100
+
+    @property
+    def qty_text(self) -> str:
+        """960, 12.5 or 0.25: no trailing zeros."""
+        whole, part = divmod(self.qty_hundredths, 100)
+        return str(whole) if part == 0 else f"{whole}.{part:02d}".rstrip("0")
+
+
+class Quote(_DocTotals, Base):
     """A quotation. It keeps its own copy of every name and description, so editing the
     templates later never changes a quote that was already written."""
 
@@ -518,32 +567,8 @@ class Quote(Base):
         STRICT,
     )
 
-    @property
-    def subtotal_cents(self) -> int:
-        """Everything on the quote, before HST."""
-        return sum(section.subtotal_cents for section in self.sections)
 
-    @property
-    def tax_cents(self) -> int:
-        """HST on the subtotal, rounded half up to the cent. Zero when the quote excludes it."""
-        if self.tax_rate_bp is None:
-            return 0
-        return (self.subtotal_cents * self.tax_rate_bp + 5000) // 10000
-
-    @property
-    def total_cents(self) -> int:
-        """What the customer is quoted: the subtotal, plus HST when it is added."""
-        return self.subtotal_cents + self.tax_cents
-
-    @property
-    def tax_rate_text(self) -> str:
-        """'13' or '14.975': the rate without trailing zeros, for showing as a percentage."""
-        if self.tax_rate_bp is None:
-            return ""
-        return rate_text(self.tax_rate_bp)
-
-
-class QuoteSection(Base):
+class QuoteSection(_SectionTotals, Base):
     __tablename__ = "quote_sections"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -567,14 +592,8 @@ class QuoteSection(Base):
         STRICT,
     )
 
-    @property
-    def subtotal_cents(self) -> int:
-        if self.kind == "amount":
-            return self.amount_cents or 0
-        return sum(line.total_cents for line in self.lines)
 
-
-class QuoteLine(Base):
+class QuoteLine(_LineTotals, Base):
     __tablename__ = "quote_lines"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -594,16 +613,98 @@ class QuoteLine(Base):
         STRICT,
     )
 
-    @property
-    def total_cents(self) -> int:
-        """Quantity times unit price, rounded half up to the cent."""
-        return (self.qty_hundredths * self.unit_price_cents + 50) // 100
+
+class Invoice(_DocTotals, Base):
+    """An invoice: laid out like a quote, with a number series of its own.
+
+    It is a document and nothing more. Saving, changing or deleting one changes no
+    balance anywhere: what a client has paid is recorded on the project's Finance tab.
+    The paid mark below is the owner's own note that an invoice has been settled.
+    """
+
+    __tablename__ = "invoices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[str] = mapped_column(Text, unique=True)
+    date: Mapped[date] = mapped_column(ISODate)
+    address: Mapped[str] = mapped_column(Text)
+    city: Mapped[str] = mapped_column(Text, default="")
+    customer_name: Mapped[str] = mapped_column(Text, default="")
+    layout: Mapped[str] = mapped_column(Text, default="simple")
+    # The HST rate charged on this invoice, in hundredths of a percent. Empty means none.
+    tax_rate_bp: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(Text, default="")  # printed under the total when filled in
+    quote_number: Mapped[str] = mapped_column(Text, default="")  # the quote it was made from, if any
+    paid_on: Mapped[date | None] = mapped_column(ISODate)  # empty: not marked paid
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+    sections: Mapped[list["InvoiceSection"]] = relationship(
+        back_populates="invoice",
+        order_by="InvoiceSection.position, InvoiceSection.id",
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        CheckConstraint("length(number) > 0", name="ck_invoices_number"),
+        CheckConstraint("length(address) > 0", name="ck_invoices_address"),
+        CheckConstraint("layout IN ('sections','simple')", name="ck_invoices_layout"),
+        CheckConstraint(
+            "tax_rate_bp IS NULL OR (tax_rate_bp >= 0 AND tax_rate_bp <= 10000)", name="ck_invoices_tax"
+        ),
+        Index("ix_invoices_date", "date"),
+        STRICT,
+    )
 
     @property
-    def qty_text(self) -> str:
-        """960, 12.5 or 0.25: no trailing zeros."""
-        whole, part = divmod(self.qty_hundredths, 100)
-        return str(whole) if part == 0 else f"{whole}.{part:02d}".rstrip("0")
+    def is_paid(self) -> bool:
+        return self.paid_on is not None
+
+
+class InvoiceSection(_SectionTotals, Base):
+    __tablename__ = "invoice_sections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    name: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text, default="items")
+    amount_cents: Mapped[int | None] = mapped_column(Integer)  # only for kind 'amount'
+
+    invoice: Mapped[Invoice] = relationship(back_populates="sections")
+    lines: Mapped[list["InvoiceLine"]] = relationship(
+        back_populates="section",
+        order_by="InvoiceLine.position, InvoiceLine.id",
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('items','amount')", name="ck_invoice_sections_kind"),
+        CheckConstraint("amount_cents IS NULL OR amount_cents >= 0", name="ck_invoice_sections_amount"),
+        Index("ix_invoice_sections_invoice", "invoice_id"),
+        STRICT,
+    )
+
+
+class InvoiceLine(_LineTotals, Base):
+    __tablename__ = "invoice_lines"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    section_id: Mapped[int] = mapped_column(ForeignKey("invoice_sections.id"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    description: Mapped[str] = mapped_column(Text)
+    qty_hundredths: Mapped[int] = mapped_column(Integer)
+    unit_price_cents: Mapped[int] = mapped_column(Integer)
+
+    section: Mapped[InvoiceSection] = relationship(back_populates="lines")
+
+    __table_args__ = (
+        CheckConstraint("qty_hundredths > 0", name="ck_invoice_lines_qty"),
+        CheckConstraint("unit_price_cents >= 0", name="ck_invoice_lines_price"),
+        CheckConstraint("length(description) > 0", name="ck_invoice_lines_description"),
+        Index("ix_invoice_lines_section", "section_id"),
+        STRICT,
+    )
 
 
 class AuditLog(Base):
@@ -618,6 +719,13 @@ class AuditLog(Base):
     after_json: Mapped[str | None] = mapped_column(Text)
     device: Mapped[str] = mapped_column(Text, default="")
     ip: Mapped[str] = mapped_column(Text, default="")
+    # Filled in when something is deleted, so the History page can still say what it
+    # was after the entry, and the things it referred to, are gone.
+    summary: Mapped[str] = mapped_column(Text, default="", server_default="")
+    reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # What it was deleted along with, such as "Project Maple Grove". Empty when it
+    # was deleted on its own.
+    part_of: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     __table_args__ = (STRICT,)
 

@@ -8,13 +8,12 @@ and how to look after it afterwards. Everything is done from this laptop with tw
 | `deploy\device-cert.ps1` | Makes the certificate each allowed device needs |
 | `deploy\push.ps1` | Sends things to the server and runs them there |
 
-**Where this stands.** Everything in this guide except the browser test has been run on
-the real droplet (December 2026): the setup, the firewall, a deploy, the nightly backup
-to Spaces and a restore from it. Checked from outside, only SSH and the web ports are
-open, plain http only redirects, and nothing answers without a device certificate. Two
-things are still to be confirmed once the address exists in DNS: the HTTPS certificate
-being issued, and a device opening the site with its certificate. No phone has been
-tried yet.
+**Where this stands.** Everything in this guide has been run on the real droplet
+(December 2026): the setup, the firewall, a deploy, the nightly backup to Spaces, a
+restore from it, and the HTTPS certificate for the address. A Windows laptop and a Mac
+have each opened the site with their device certificates, and a request without one is
+refused. Checked from outside, only SSH and the web ports are open and plain http only
+redirects. Not yet tried: an iPhone or an Android phone.
 
 ## What you end up with
 
@@ -237,10 +236,15 @@ Do these in order, once testing is finished.
 ```
 
 It lists what is about to go and asks you to type `CLEAR`. Projects, expenses, the
-schedule, workers, suppliers, payments, quotes, the record of changes, the test login and
-the backup password are cleared. The set-up is kept: the business name, expense
-categories, everything under Settings > Quotes, and the logo. The old database is moved
-into a folder on the server beside the new one, not deleted, and the command names it.
+schedule, workers, suppliers, payments, quotes, invoices, the record of changes, the test
+login and the backup password are cleared. The set-up is kept: the business name, expense
+categories, everything under Settings > Quotes and invoices (the HST/GST number and the
+usual invoice note included), and the logo. The old database is moved into a folder on
+the server beside the new one, not deleted, and the command names it.
+
+The next quote number and the next invoice number are part of the set-up, so they stay
+where testing left them. Before the first real invoice, the owner puts the number their
+real series continues from under Settings > Quotes and invoices > Invoice details.
 
 **2. Create the owner's login.**
 

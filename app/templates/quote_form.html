@@ -1,30 +1,46 @@
-{# Build or edit a quote. Totals are worked out as you type (app.js) and again on the server when saved. #}
+{# Build or edit a quote, or an invoice: the two share this form. `word` is 'quote' or
+   'invoice', `base` is where it is saved, `doc` is the saved one being edited (if any).
+   Totals are worked out as you type (app.js) and again on the server when saved. #}
 {% extends "base.html" %}
 {% block content %}
+{% set invoice = word == 'invoice' %}
+{% set Word = word|capitalize %}
 <div class="page-head">
   <div>
-    <p class="crumb"><a href="/quotes">Quotes</a></p>
-    <h1>{{ 'Edit quote #' ~ quote.number if quote else 'New quote' }}</h1>
+    <p class="crumb"><a href="{{ base }}">{{ Word }}s</a></p>
+    <h1>{{ 'Edit ' ~ word ~ ' #' ~ doc.number if doc else 'New ' ~ word }}</h1>
+    {% if invoice and head.quote_number %}
+    <p class="lede">{{ 'Made' if doc else 'Filled in' }} from quote #{{ head.quote_number }}.{% if not doc %} Check it, change what needs changing, then save. The quote itself is not changed.{% endif %}</p>
+    {% endif %}
   </div>
 </div>
 
 {{ m.errors_box(errors) }}
 
+{% if invoice and doc and doc.is_paid %}
+<p class="callout">This invoice is marked as paid on {{ doc.paid_on|longdate }}. Saving a change here changes what the paid invoice says.</p>
+{% endif %}
+
 {% set rate = rate_text(tax_bp) %}
-<form method="post" action="{{ '/quotes/' ~ quote.id if quote else '/quotes' }}" class="quote-form" data-quote
-      data-tax-bp="{{ tax_bp }}" data-note="{{ note }}" data-usual-comments="{{ usual_comments }}">
+<form method="post" action="{{ base ~ '/' ~ doc.id if doc else base }}" class="quote-form" data-quote
+      data-tax-bp="{{ tax_bp }}" data-note="{{ note }}"
+      {% if invoice %}data-notax=" (no HST added)"{% else %}data-usual-comments="{{ usual_comments }}"{% endif %}>
   {{ m.csrf() }}
   <input type="hidden" name="keys" value="{{ blocks|map(attribute='key')|join(',') }}">
   <input type="hidden" name="quote_total" value="" data-grand-total-field>
+  {% if invoice %}
+  <input type="hidden" name="quote_number" value="{{ head.quote_number }}">
+  {% else %}
   {# Set by app.js: tells the server the page kept the comments in step with the ticks. #}
   <input type="hidden" name="comments_live" value="" data-comments-live>
+  {% endif %}
 
-  <div class="panel-head"><h2>1. Quote details</h2></div>
+  <div class="panel-head"><h2>1. {{ Word }} details</h2></div>
   <div class="form-grid form-grid-3">
     <div class="field">
-      <label for="number">Quote number</label>
+      <label for="number">{{ Word }} number</label>
       <input id="number" name="number" value="{{ head.number }}" maxlength="30" required>
-      <p class="hint">Filled in with the next free number. No two quotes can share one.</p>
+      <p class="hint">Filled in with the next free number. No two {{ word }}s can share one.</p>
     </div>
     <div class="field">
       <label for="date">Date</label>
@@ -33,25 +49,33 @@
     <div class="field">
       <label for="customer_name">Customer name</label>
       <input id="customer_name" name="customer_name" value="{{ head.customer_name }}" maxlength="120">
-      <p class="hint">Optional. Printed with the address when filled in.</p>
+      <p class="hint">Optional. Printed in bold with the address when filled in.</p>
     </div>
   </div>
   <div class="form-grid">
     <div class="field">
       <label for="address">Address or job name</label>
-      <input id="address" name="address" value="{{ head.address }}" maxlength="160" required {{ 'autofocus' if not quote and not errors }}>
+      {# app.js offers addresses already in the system as this is typed (from /quotes/addresses). #}
+      <div class="suggest" data-suggest="/quotes/addresses">
+        <input id="address" name="address" value="{{ head.address }}" maxlength="160" required autocomplete="off" {{ 'autofocus' if not doc and not errors and not head.address }}>
+      </div>
+      <p class="hint">Addresses and job names you have used before are offered as you type.</p>
     </div>
     <div class="field">
       <label for="city">City</label>
-      <input id="city" name="city" value="{{ head.city }}" maxlength="160">
+      <input id="city" name="city" value="{{ head.city }}" maxlength="160" list="past-cities">
+      <datalist id="past-cities">
+        {% for name in cities %}<option value="{{ name }}"></option>
+        {% endfor %}
+      </datalist>
     </div>
   </div>
 
   <fieldset class="choice">
-    <legend>How the quote is laid out</legend>
+    <legend>How the {{ word }} is laid out</legend>
     <label class="choice-card">
       <input type="radio" name="layout" value="sections" {{ 'checked' if head.layout != 'simple' }}>
-      <span><strong>{{ layouts.sections }}</strong><small>A project total at the top, then a table for each part of the job. The pavilion and deck format.</small></span>
+      <span><strong>{{ layouts.sections if not invoice else 'Project invoice' }}</strong><small>A project total at the top, then a table for each part of the job. The pavilion and deck format.</small></span>
     </label>
     <label class="choice-card">
       <input type="radio" name="layout" value="simple" {{ 'checked' if head.layout == 'simple' }}>
@@ -61,10 +85,10 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>2. What is being quoted</h2>
+      <h2>2. What is being {{ 'invoiced' if invoice else 'quoted' }}</h2>
       <a href="/settings/quotes#categories">Edit categories and items</a>
     </div>
-    <p class="hint hint-top">Tick each part of the job. Its usual items then appear below: type a quantity and a unit price on the ones that apply. A row with no quantity is left off the quote.</p>
+    <p class="hint hint-top">Tick each part of the job. Its usual items then appear below: type a quantity and a unit price on the ones that apply. A row with no quantity is left off the {{ word }}.</p>
     <div class="pick">
       {% for b in blocks %}
       <label class="choice-card">
@@ -79,7 +103,7 @@
   </section>
 
   {% for b in blocks %}
-  <section class="panel quote-section" data-section="{{ b.key }}" data-name="{{ b.name }}" data-comments="{{ b.comments }}">
+  <section class="panel quote-section" data-section="{{ b.key }}" data-name="{{ b.name }}" data-comments="{{ b.comments if not invoice }}">
     <input type="hidden" name="name_{{ b.key }}" value="{{ b.name }}">
     <input type="hidden" name="kind_{{ b.key }}" value="{{ b.kind }}">
     <div class="panel-head">
@@ -121,9 +145,13 @@
     <div class="panel-head"><h2>3. Total</h2></div>
     <label class="check">
       <input type="checkbox" name="add_tax" value="1" data-add-tax {{ 'checked' if head.add_tax }}>
-      Add HST ({{ rate }}%) to this quote
+      Add HST ({{ rate }}%) to this {{ word }}
     </label>
+    {% if invoice %}
+    <p class="hint hint-top">Ticked: the invoice shows the subtotal, the sales tax and a total that includes it. Not ticked: it shows the total alone, with no tax line.</p>
+    {% else %}
     <p class="hint hint-top">Ticked: the quote shows the subtotal, the HST and a total that includes it. Not ticked: the total carries the note "{{ note }}".</p>
+    {% endif %}
     <table class="sum-table" data-summary>
       <tbody data-summary-rows>
         <tr><td colspan="2" class="empty">Tick a part of the job above to start.</td></tr>
@@ -134,9 +162,27 @@
         <tr><td data-total-label>{{ note }}</td><td class="num" data-grand-total>—</td></tr>
       </tfoot>
     </table>
-    <noscript><p class="hint">Totals are worked out when the quote is saved.</p></noscript>
+    <noscript><p class="hint">Totals are worked out when the {{ word }} is saved.</p></noscript>
   </section>
 
+  {% if invoice %}
+  <section class="panel">
+    <div class="panel-head">
+      <h2>4. Note</h2>
+      <a href="/settings/quotes#invoices">Edit invoice details in settings</a>
+    </div>
+    <div class="field">
+      <label for="note" class="visually-hidden">Note</label>
+      <textarea id="note" name="note" rows="3" maxlength="600">{{ head.note }}</textarea>
+      <p class="hint">Optional. Printed in small type under the total, for things like how to pay or when payment is due. A new invoice starts with the usual note from Settings; change it here for this invoice only. Left empty, nothing is printed.</p>
+    </div>
+    {% if hst_number %}
+    <p class="hint">Printed under the date: <b>HST/GST {{ hst_number }}</b>, from Settings.</p>
+    {% else %}
+    <p class="callout">No HST/GST number is set, so none will print on this invoice. <a href="/settings/quotes#invoices">Add it in Settings</a> once and every invoice carries it.</p>
+    {% endif %}
+  </section>
+  {% else %}
   <section class="panel">
     <div class="panel-head">
       <h2>4. Comments</h2>
@@ -152,12 +198,13 @@
       </p>
     </div>
   </section>
+  {% endif %}
 
   <div class="form-actions">
     <button class="btn btn-primary"
-      data-confirm="Save this quote?&#10;Quote #{number}&#10;{address}&#10;Total: {quote_total}"
-      data-confirm-label="Yes, save quote">Save quote</button>
-    <a class="btn" href="{{ '/quotes/' ~ quote.id if quote else '/quotes' }}">Cancel</a>
+      data-confirm="Save this {{ word }}?&#10;{{ Word }} #{number}&#10;{address}&#10;Total: {quote_total}"
+      data-confirm-label="Yes, save {{ word }}">Save {{ word }}</button>
+    <a class="btn" href="{{ base ~ '/' ~ doc.id if doc else base }}">Cancel</a>
   </div>
 </form>
 {% endblock %}

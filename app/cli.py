@@ -213,13 +213,16 @@ def clear_entries(args) -> None:
         "projects": "projects", "expenses": "expenses", "work_days": "work days", "workers": "workers",
         "suppliers": "suppliers", "customer_payments": "payments from customers",
         "worker_payments": "payments to workers", "supplier_payments": "payments to suppliers", "quotes": "quotes",
+        "invoices": "invoices",
     }
     print("This clears everything that was ENTERED:")
     for table, count in handover.entry_counts(settings.data_dir).items():
         print(f"  {count:>6}  {labels[table]}")
     print("  and the login, the record of changes and the backup password.")
     print("It KEEPS how the system is set up: the business name, expense categories,")
-    print("everything under Settings > Quotes, and the logo.")
+    print("everything under Settings > Quotes and invoices, and the logo.")
+    print("The next quote number and the next invoice number are kept as they are:")
+    print("set them in Settings afterwards if the real series should start somewhere else.")
     print("The old database is moved into a folder beside it, not deleted.")
     if not args.yes:
         if input("\nType CLEAR to go ahead: ").strip() != "CLEAR":

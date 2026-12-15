@@ -31,8 +31,15 @@ def audit(
     entity: str | None = None,
     entity_id: int | None = None,
     before: dict | None = None,
+    summary: str = "",
+    reason: str = "",
+    part_of: str = "",
 ) -> None:
-    """Record a change. Pass the row after the change, and `before` when it was edited."""
+    """Record a change. Pass the row after the change, and `before` when it was edited.
+
+    For a delete, `summary` says in words what the entry was, `reason` why it went, and
+    `part_of` what it was deleted along with: the History page shows these.
+    """
     after = None
     if obj is not None:
         db.flush()
@@ -49,5 +56,8 @@ def audit(
             after_json=json.dumps(after) if after is not None else None,
             device=session.device if session else "",
             ip=session.ip if session else "",
+            summary=summary[:600],
+            reason=reason[:300],
+            part_of=part_of[:200],
         )
     )

@@ -59,4 +59,10 @@
     <a class="btn" href="/project/{{ p.id }}">Cancel</a>
   </div>
 </form>
+
+<section class="danger-zone">
+  <h2>Delete this project</h2>
+  <p class="hint">For a job that is finished or was cancelled, mark it Done on its Overview tab instead: every record is kept. Delete is for a project entered by mistake. Money is never deleted with it: its expenses and confirmed work days are kept and moved to General, and a project with payments from clients cannot be deleted until those are dealt with. The next page shows exactly what would happen.</p>
+  <p class="danger-link"><a href="/project/{{ p.id }}/delete">Delete {{ p.name }}…</a></p>
+</section>
 {% endblock %}

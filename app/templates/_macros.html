@@ -25,6 +25,26 @@
 </details>
 {% endmacro %}
 
+{# A link that opens a one-line form asking why the entry is being deleted. Unlike a
+   void, a delete takes the entry off every list for good; a line about it stays in the
+   history. `fields` adds hidden values the form's address needs, such as an action. #}
+{# `effect` says, in the alert, what the delete changes for someone's money, for example
+   'What Sam Ortiz is owed goes down by $240.00.' #}
+{% macro delete_form(action, next='', what='entry', fields={}, effect='') %}
+<details class="inline">
+  <summary>Delete</summary>
+  <form method="post" action="{{ action }}">
+    {{ csrf() }}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <input name="reason" placeholder="Reason" required maxlength="300" aria-label="Reason for deleting">
+    <button class="btn btn-small btn-primary"
+      data-confirm="Delete this {{ what }}?&#10;{% if effect %}{{ effect }}&#10;{% endif %}It is removed for good. Only a line in the history remains.&#10;Reason: {reason}"
+      data-confirm-label="Yes, delete it">Delete</button>
+  </form>
+</details>
+{% endmacro %}
+
 {# One number under a rule. `alert` turns the value red: use it only for a problem. #}
 {% macro stat(label, value, note='', alert=false, href='') %}
 {% if href %}<a class="stat {{ 'stat-alert' if alert }}" href="{{ href }}">{% else %}<div class="stat {{ 'stat-alert' if alert }}">{% endif %}
@@ -95,7 +115,8 @@
 </form>
 {% endmacro %}
 
-{% macro payments_table(payments, void_prefix) %}
+{# `owed` names the balance a payment counts against, e.g. 'What Sam Ortiz is owed'. #}
+{% macro payments_table(payments, void_prefix, owed='') %}
 {% if payments %}
 <div class="table-wrap">
   <table class="table">
@@ -115,6 +136,8 @@
           <a href="{{ void_prefix }}/{{ pay.id }}/edit">Change</a>
           {{ void_form(void_prefix ~ '/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
           {% endif %}
+          {{ delete_form(void_prefix ~ '/' ~ pay.id ~ '/delete', what='payment of ' ~ pay.amount_cents|money,
+                         effect=(owed ~ ' goes up by ' ~ pay.amount_cents|money ~ '.') if owed and not pay.voided_at else '') }}
         </td>
       </tr>
       {% endfor %}

@@ -341,6 +341,33 @@ a.stat:hover { border-top-color: var(--red); color: var(--black); }
 .quote-comments { white-space: pre-line; max-width: 760px; }
 .actions-top { margin-top: 14px; }
 
+/* Deleting, and the history of what was deleted */
+.row-actions .inline + .inline, .pay-tools .inline + .inline { margin-left: 12px; }
+.danger-link { margin-top: 18px; font-size: 14px; }
+.danger-link a { color: var(--red); }
+.danger-zone { margin-top: 40px; padding-top: 18px; border-top: 2px solid var(--black); }
+.plain-list { margin: 0 0 8px; padding-left: 20px; list-style: square; }
+.plain-list li { margin-bottom: 8px; max-width: 760px; }
+.nowrap { white-space: nowrap; }
+.more { margin-top: 18px; }
+.history-table td { vertical-align: top; }
+.history-table td:nth-child(3) { min-width: 280px; }
+
+/* Addresses used before, offered under the address box as it is typed */
+.suggest { position: relative; }
+.suggest-list {
+  position: absolute; z-index: 20; left: 0; right: 0; top: 100%;
+  margin: -2px 0 0; padding: 0; list-style: none; max-height: 330px; overflow-y: auto;
+  background: var(--white); border: 2px solid var(--black);
+}
+.suggest-list li { padding: 10px 12px; cursor: pointer; border-top: 1px solid var(--grey-2); }
+.suggest-list li:first-child { border-top: 0; }
+.suggest-main { display: block; font-weight: 700; }
+.suggest-sub { display: block; font-size: 14px; color: var(--grey-3); }
+.suggest-sub:empty { display: none; }
+.suggest-list li.is-active, .suggest-list li:hover { background: var(--black); color: var(--white); }
+.suggest-list li.is-active .suggest-sub, .suggest-list li:hover .suggest-sub { color: #cfcfcf; }
+
 /* A saved quote shown as its printed pages */
 .sheets { display: grid; gap: 24px; justify-items: center; padding: 28px 16px; background: var(--grey-1); }
 .sheet { margin: 0; width: 100%; max-width: 860px; }

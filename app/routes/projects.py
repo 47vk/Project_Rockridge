@@ -19,6 +19,7 @@ from ..models import (
     natural_key,
 )
 from ..money import format_cents, parse_cents
+from ..services import deleting
 from ..services.audit import audit, snapshot
 from ..services.payments import RESULT_MESSAGE, change_payment, edit_form_values, edit_page
 from ..services.totals import house_finance, project_totals
@@ -668,3 +669,19 @@ def customer_payment_void(
     audit(db, request, "void", payment, before=before)
     db.commit()
     return redirect(request, back, "Payment voided.")
+
+
+@router.post("/customer-payments/{payment_id}/delete")
+def customer_payment_delete(
+    payment_id: int, request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)
+):
+    """Remove a client's payment for good. A line about it, with the reason, stays in the history."""
+    payment = get_or_404(db, CustomerPayment, payment_id)
+    back = _finance_url(payment.project_id, payment.house_id)
+    reason = f.get("reason", "")[:300]
+    if not reason:
+        return redirect(request, back, deleting.REASON_NEEDED, "error")
+    amount = format_cents(payment.amount_cents)
+    deleting.delete_entry(db, request, payment, reason)
+    db.commit()
+    return redirect(request, back, f"Payment of {amount} deleted. It is listed in the history.")

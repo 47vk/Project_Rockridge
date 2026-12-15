@@ -1,0 +1,76 @@
+{# Every invoice, with which are marked paid. The mark is a note on the invoice: what a
+   client has actually paid is on the project's Finance tab. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Invoices</h1>
+    <p class="lede">
+      {{ total_count }} invoice{{ 's' if total_count != 1 }}{% if total_count %} ·
+      {% if unpaid_count %}<b>{{ unpaid_count }}</b> not marked paid, <b>{{ unpaid_cents|money }}</b> in all{% else %}all marked paid{% endif %}{% endif %}
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/settings/quotes#invoices">Invoice details</a>
+    <a class="btn btn-primary" href="/invoices/new">New invoice</a>
+  </div>
+</div>
+
+{% if total_count %}
+<form method="get" action="/invoices" class="filters">
+  <label class="grow">Find an invoice
+    <input type="search" name="q" value="{{ search }}" placeholder="Invoice number, address, city or customer">
+  </label>
+  <label>Show
+    <select name="show">
+      {% for key, label in shows.items() %}<option value="{{ key }}" {{ 'selected' if show == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <button class="btn">Find</button>
+  {% if search or show != 'all' %}<a class="btn btn-ghost" href="/invoices">Show all</a>{% endif %}
+</form>
+{% endif %}
+
+{% if invoices %}
+{% if search or show != 'all' %}
+<p class="summary-line"><b>{{ invoices|length }}</b> invoice{{ 's' if invoices|length != 1 }}{% if show != 'all' %} {{ 'not marked paid' if show == 'unpaid' else 'marked paid' }}{% endif %}{% if search %} match “{{ search }}”{% endif %}.</p>
+{% endif %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>Invoice</th><th>Date</th><th>For</th><th>What</th><th class="num">Total</th><th>Paid</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for i in invoices %}
+      <tr>
+        <td><a class="row-link" href="/invoices/{{ i.id }}">#{{ i.number }}</a></td>
+        <td>{{ i.date|longdate }}</td>
+        <td>
+          {% if i.customer_name %}<b>{{ i.customer_name }}</b> · {% endif %}{{ i.address }}
+          <span class="sub">{{ [i.city, 'from quote #' ~ i.quote_number if i.quote_number else '']|select|join(' · ') }}</span>
+        </td>
+        <td>{{ i.sections|map(attribute='name')|join(', ') }}</td>
+        <td class="num">
+          <b>{{ i.total_cents|money }}</b>
+          <span class="sub">{{ 'with HST ' ~ i.tax_rate_text ~ '%' if i.tax_rate_bp is not none else 'no HST' }}</span>
+        </td>
+        <td>
+          {% if i.is_paid %}<span class="tag tag-black">Paid</span><span class="sub">{{ i.paid_on|longdate }}</span>
+          {% else %}<span class="tag tag-red">Unpaid</span>{% endif %}
+        </td>
+        <td class="row-actions">
+          <a href="/invoices/{{ i.id }}">View</a>
+          <a href="/invoices/{{ i.id }}/pdf?download=1">Download PDF</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="hint">Paid and Unpaid are marks you put on an invoice yourself, on its page. They record no payment: money a client pays is entered on the project's Finance tab.</p>
+{% elif search or show != 'all' %}
+<p class="empty">No invoice matches. <a href="/invoices">Show all invoices.</a></p>
+{% else %}
+<p class="empty">No invoices yet. <a href="/invoices/new">Write the first one</a>, or open a quote and choose Make an invoice.</p>
+{% endif %}
+{% endblock %}

@@ -39,37 +39,55 @@ TRIGGERS = {
         "BEFORE DELETE ON audit_log BEGIN "
         "SELECT RAISE(ABORT, 'audit_log is append-only'); END"
     ),
-    "expenses_no_delete": (
-        "BEFORE DELETE ON expenses BEGIN "
-        "SELECT RAISE(ABORT, 'expenses are voided, never deleted'); END"
-    ),
-    "supplier_payments_no_delete": (
-        "BEFORE DELETE ON supplier_payments BEGIN "
-        "SELECT RAISE(ABORT, 'payments are voided, never deleted'); END"
-    ),
-    "customer_payments_no_delete": (
-        "BEFORE DELETE ON customer_payments BEGIN "
-        "SELECT RAISE(ABORT, 'payments are voided, never deleted'); END"
-    ),
-    "worker_payments_no_delete": (
-        "BEFORE DELETE ON worker_payments BEGIN "
-        "SELECT RAISE(ABORT, 'payments are voided, never deleted'); END"
-    ),
-    "work_days_no_delete_worked": (
-        "BEFORE DELETE ON work_days WHEN OLD.status = 'worked' BEGIN "
-        "SELECT RAISE(ABORT, 'a confirmed work day cannot be deleted'); END"
-    ),
 }
 
 
-# The record of changes made to saved payments and expenses can be added to, never
-# edited or removed.
-for _table in ("customer_payment_edits", "worker_payment_edits", "supplier_payment_edits", "expense_edits"):
-    for _verb in ("UPDATE", "DELETE"):
-        TRIGGERS[f"{_table}_no_{_verb.lower()}"] = (
-            f"BEFORE {_verb} ON {_table} BEGIN "
-            "SELECT RAISE(ABORT, 'change history is append-only'); END"
-        )
+def _in_history(entity: str, id_column: str) -> str:
+    """SQL that is true when the history holds a 'deleted' line for the row being removed."""
+    return (
+        "EXISTS (SELECT 1 FROM audit_log WHERE action = 'delete' "
+        f"AND entity = '{entity}' AND entity_id = OLD.{id_column})"
+    )
+
+
+# An expense or a payment can be deleted, but only once the history holds a line saying
+# what it was. The app always writes that line first (services/deleting.py); these rules
+# stop anything else, a bug included, from removing a money entry without a trace.
+for _table in ("expenses", "supplier_payments", "customer_payments", "worker_payments"):
+    TRIGGERS[f"{_table}_delete_needs_history"] = (
+        f"BEFORE DELETE ON {_table} WHEN NOT {_in_history(_table, 'id')} BEGIN "
+        "SELECT RAISE(ABORT, 'an entry can be deleted only after the history records it'); END"
+    )
+# The same for a day already confirmed as worked. A day that was only planned carries
+# no pay and can simply be removed.
+TRIGGERS["work_days_delete_needs_history"] = (
+    f"BEFORE DELETE ON work_days WHEN OLD.status = 'worked' AND NOT {_in_history('work_days', 'id')} BEGIN "
+    "SELECT RAISE(ABORT, 'a confirmed work day can be deleted only after the history records it'); END"
+)
+
+# An invoice changes no balance, but it is a document the business has sent out. It can
+# be deleted, and like a money entry only once the history records what it was.
+TRIGGERS["invoices_delete_needs_history"] = (
+    f"BEFORE DELETE ON invoices WHEN NOT {_in_history('invoices', 'id')} BEGIN "
+    "SELECT RAISE(ABORT, 'an invoice can be deleted only after the history records it'); END"
+)
+
+# The record of changes made to a saved payment or expense can be added to, never
+# edited. It goes only together with the entry it belongs to, when that is deleted.
+for _table, _parent, _link in (
+    ("customer_payment_edits", "customer_payments", "payment_id"),
+    ("worker_payment_edits", "worker_payments", "payment_id"),
+    ("supplier_payment_edits", "supplier_payments", "payment_id"),
+    ("expense_edits", "expenses", "expense_id"),
+):
+    TRIGGERS[f"{_table}_no_update"] = (
+        f"BEFORE UPDATE ON {_table} BEGIN "
+        "SELECT RAISE(ABORT, 'change history is append-only'); END"
+    )
+    TRIGGERS[f"{_table}_delete_needs_history"] = (
+        f"BEFORE DELETE ON {_table} WHEN NOT {_in_history(_parent, _link)} BEGIN "
+        "SELECT RAISE(ABORT, 'change history goes only when its entry is deleted'); END"
+    )
 
 
 def make_engine(db_path: Path) -> Engine:

@@ -12,7 +12,7 @@
   // the dialog shows the actual amount about to be saved.
 
   var MONEY_FIELDS = { amount: 1, price: 1, day_rate: 1 };
-  var DATE_FIELDS = { date: 1, date_from: 1, date_to: 1 };
+  var DATE_FIELDS = { date: 1, date_from: 1, date_to: 1, paid_on: 1 };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   function asMoney(text) {
@@ -189,7 +189,7 @@
 
   // ---------- 4. Quote form: show the ticked sections and add everything up ----------
   // The server works the totals out again when the quote is saved; this is so the
-  // owner sees them while typing.
+  // owner sees them while typing. An invoice is written on the same form.
 
   var quoteForm = document.querySelector("[data-quote]");
 
@@ -272,8 +272,11 @@
     quoteForm.querySelector("[data-total-label]").textContent =
       withTax ? "Total, HST included" : quoteForm.getAttribute("data-note");
     quoteForm.querySelector("[data-grand-total]").textContent = centsText(grand + tax);
+    // What the alert says beside the total before saving. An invoice without HST simply
+    // has none; a quote without it says the price excludes HST.
     quoteForm.querySelector("[data-grand-total-field]").value =
-      centsText(grand + tax) + (withTax ? " including HST" : " (HST not included)");
+      centsText(grand + tax) +
+      (withTax ? " including HST" : (quoteForm.getAttribute("data-notax") || " (HST not included)"));
   }
 
   function addQuoteRow(button) {
@@ -388,4 +391,150 @@
       syncComments("load");
     }
   }
+
+  // ---------- 5. Address suggestions on the quote form ----------
+  // As an address is typed, the addresses and job names already in this system are
+  // offered under the box. They come from this site only (/quotes/addresses): nothing
+  // is sent to, or loaded from, any map or address service.
+  // Arrow keys move through the list, Enter or a click takes one, Esc closes it.
+
+  var suggestBox = document.querySelector("[data-suggest]");
+
+  function setUpSuggestions(box) {
+    var input = box.querySelector("input");
+    var url = box.getAttribute("data-suggest");
+    var list = document.createElement("ul");
+    var items = [];
+    var active = -1;
+    var timer = null;
+    var asked = 0; // counts lookups, so a slow answer never replaces a newer one
+
+    list.className = "suggest-list";
+    list.id = "address-suggestions";
+    list.setAttribute("role", "listbox");
+    list.setAttribute("aria-label", "Addresses used before");
+    list.hidden = true;
+    box.appendChild(list);
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-controls", list.id);
+    input.setAttribute("aria-expanded", "false");
+
+    function close() {
+      list.hidden = true;
+      active = -1;
+      input.setAttribute("aria-expanded", "false");
+      input.removeAttribute("aria-activedescendant");
+    }
+
+    function mark(index) {
+      Array.prototype.forEach.call(list.children, function (row, i) {
+        row.classList.toggle("is-active", i === index);
+        row.setAttribute("aria-selected", i === index ? "true" : "false");
+      });
+      active = index;
+      if (index >= 0) {
+        input.setAttribute("aria-activedescendant", list.children[index].id);
+        if (list.children[index].scrollIntoView) list.children[index].scrollIntoView({ block: "nearest" });
+      } else {
+        input.removeAttribute("aria-activedescendant");
+      }
+    }
+
+    function choose(index) {
+      var item = items[index];
+      if (!item) return;
+      var form = input.form;
+      input.value = item.address;
+      // The city comes with the address. The customer's name is filled in only when
+      // that box is still empty, so a name already typed is never replaced.
+      if (item.city && form.elements.city) form.elements.city.value = item.city;
+      var customer = form.elements.customer_name;
+      if (item.customer && customer && !customer.value.trim()) customer.value = item.customer;
+      close();
+      input.focus();
+    }
+
+    function show(found) {
+      items = found;
+      list.textContent = "";
+      if (!found.length) {
+        close();
+        return;
+      }
+      found.forEach(function (item, i) {
+        var row = document.createElement("li");
+        var main = document.createElement("span");
+        var sub = document.createElement("span");
+        row.id = "address-suggestion-" + i;
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", "false");
+        main.className = "suggest-main";
+        main.textContent = item.address;
+        sub.className = "suggest-sub";
+        sub.textContent = [item.city, item.customer, item.note].filter(Boolean).join(" · ");
+        row.appendChild(main);
+        row.appendChild(sub);
+        // mousedown, not click: it comes before the box loses focus, which closes the list.
+        row.addEventListener("mousedown", function (event) {
+          event.preventDefault();
+          choose(i);
+        });
+        list.appendChild(row);
+      });
+      active = -1;
+      list.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+    }
+
+    function lookUp() {
+      var text = input.value.trim();
+      var mine = ++asked;
+      if (text.length < 2) {
+        close();
+        return;
+      }
+      fetch(url + "?q=" + encodeURIComponent(text), {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" }
+      })
+        .then(function (response) {
+          // Logged out: the answer is the login page, not a list. Offer nothing.
+          var type = response.headers.get("content-type") || "";
+          return response.ok && type.indexOf("application/json") === 0 ? response.json() : [];
+        })
+        .then(function (found) {
+          if (mine === asked && document.activeElement === input) show(Array.isArray(found) ? found : []);
+        })
+        .catch(close);
+    }
+
+    input.addEventListener("input", function () {
+      clearTimeout(timer);
+      timer = setTimeout(lookUp, 150);
+    });
+    input.addEventListener("blur", function () {
+      clearTimeout(timer);
+      asked += 1; // an answer still on its way is ignored
+      close();
+    });
+    input.addEventListener("keydown", function (event) {
+      if (list.hidden) return;
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        mark((active + 1) % items.length);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        mark((active - 1 + items.length) % items.length);
+      } else if (event.key === "Enter" && active >= 0) {
+        event.preventDefault(); // take the suggestion; do not send the form
+        choose(active);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+    });
+  }
+
+  if (suggestBox && window.fetch) setUpSuggestions(suggestBox);
 })();

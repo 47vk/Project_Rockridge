@@ -29,6 +29,7 @@ NAV = [
     ("fence", "Fences", "/projects/fence"),
     ("other", "Other projects", "/projects/other"),
     ("quotes", "Quotes", "/quotes"),
+    ("invoices", "Invoices", "/invoices"),
     ("schedule", "Schedule", "/schedule"),
     ("workers", "Workers", "/workers"),
     ("suppliers", "Suppliers", "/suppliers"),

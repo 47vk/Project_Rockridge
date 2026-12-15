@@ -18,10 +18,10 @@ from ..auth import current_session
 from ..db import get_db, set_setting
 from ..models import Quote, QuoteCategory, QuoteSection, QuoteTemplateItem, rate_text
 from ..money import format_cents
-from ..services import quote_preview
+from ..services import deleting, invoices, quote_preview
 from ..services import quotes as svc
 from ..services.audit import audit, snapshot
-from ..services.quote_pdf import font_in_use, render_quote
+from ..services.quote_pdf import font_in_use, render_invoice, render_quote
 from ..web import form_dict, get_or_404, redirect, render, today_for
 
 router = APIRouter(dependencies=[Depends(current_session)])
@@ -92,11 +92,14 @@ def _form(request: Request, db: Session, *, quote: Quote | None, head: dict, f: 
         status_code=status_code,
         nav="quotes",
         title="Edit quote" if quote else "New quote",
-        quote=quote,
+        word="quote",
+        base="/quotes",
+        doc=quote,
         head=head,
         blocks=blocks,
         usual_comments=usual,
         comments_follow=svc.same_comments(head.get("comments", ""), expected),
+        cities=svc.past_cities(db),
         errors=errors,
         note=svc.business(db)["quote_total_note"],
         extra_rows=svc.EXTRA_ROWS,
@@ -109,6 +112,14 @@ def _form(request: Request, db: Session, *, quote: Quote | None, head: dict, f: 
 @router.get("/quotes/new")
 def quote_new(request: Request, db: Session = Depends(get_db)):
     return _form(request, db, quote=None, head=svc.blank_head(db, today_for(request)), f=None, errors=[])
+
+
+@router.get("/quotes/addresses")
+def quote_addresses(request: Request, db: Session = Depends(get_db)):
+    """Addresses already in the system that match what is being typed, for the suggestion
+    box on the quote form. They come from this database only; no outside service is asked.
+    (Declared before /quotes/{quote_id} so that "addresses" is not read as a quote's id.)"""
+    return svc.past_addresses(db, request.query_params.get("q", ""))
 
 
 @router.post("/quotes")
@@ -128,14 +139,15 @@ def quote_create(request: Request, db: Session = Depends(get_db), f: dict = Depe
 _pdf_cache: OrderedDict[int, bytes] = OrderedDict()
 
 
-def _pdf_bytes(request: Request, db: Session, quote: Quote) -> bytes:
-    """The quote's PDF. The last few are kept, so showing a quote page by page does not
-    draw the same PDF again for every page. The key covers everything that is printed,
-    so a changed quote, template detail or logo always gives a fresh PDF."""
-    biz = svc.business(db)
+def pdf_bytes(request: Request, db: Session, quote, *, invoice: bool = False) -> bytes:
+    """The PDF of a quote, or of an invoice. The last few are kept, so showing one page
+    by page does not draw the same PDF again for every page. The key covers everything
+    that is printed, so a changed quote, template detail or logo always gives a fresh PDF."""
+    biz = invoices.details(db) if invoice else svc.business(db)
     logo = _logo_or_none(request)
     key = hash((
-        quote.id, quote.number, quote.date, quote.address, quote.city, quote.comments,
+        invoice, quote.id, quote.number, quote.date, quote.address, quote.city,
+        quote.note if invoice else quote.comments,
         quote.customer_name, quote.layout, quote.tax_rate_bp,
         tuple(
             (s.name, s.kind, s.amount_cents, tuple(
@@ -147,11 +159,15 @@ def _pdf_bytes(request: Request, db: Session, quote: Quote) -> bytes:
         logo.stat().st_mtime_ns if logo else None,
     ))
     if key not in _pdf_cache:
-        _pdf_cache[key] = render_quote(quote, biz, logo)
+        _pdf_cache[key] = (render_invoice if invoice else render_quote)(quote, biz, logo)
         while len(_pdf_cache) > 8:
             _pdf_cache.popitem(last=False)
     _pdf_cache.move_to_end(key)
     return _pdf_cache[key]
+
+
+def _pdf_bytes(request: Request, db: Session, quote: Quote) -> bytes:
+    return pdf_bytes(request, db, quote)
 
 
 @router.get("/quotes/{quote_id}")
@@ -206,12 +222,10 @@ def quote_update(
 @router.post("/quotes/{quote_id}/delete")
 def quote_delete(quote_id: int, request: Request, db: Session = Depends(get_db)):
     quote = _load(db, quote_id)
-    before = snapshot(quote) | {"total_cents": quote.total_cents}
     number = quote.number
-    db.delete(quote)
-    audit(db, request, "delete", entity="quotes", entity_id=quote_id, before=before)
+    deleting.delete_entry(db, request, quote)
     db.commit()
-    return redirect(request, "/quotes", f"Quote #{number} deleted.")
+    return redirect(request, "/quotes", f"Quote #{number} deleted. It is listed in the history.")
 
 
 @router.get("/quotes/{quote_id}/pdf")
@@ -234,13 +248,15 @@ def _templates_page(request: Request, db: Session):
         request,
         "quote_settings.html",
         nav="settings",
-        title="Quote settings",
+        title="Quote and invoice settings",
         biz=svc.business(db),
         categories=db.scalars(
             select(QuoteCategory)
             .options(selectinload(QuoteCategory.items))
             .order_by(QuoteCategory.position, QuoteCategory.id)
         ).all(),
+        inv=invoices.settings(db),
+        next_invoice=svc.next_number(db, svc.INVOICE),
         has_logo=_logo_or_none(request) is not None,
         font=font_in_use(),
     )
@@ -366,10 +382,9 @@ def category_change(
     action = f.get("action", "rename")
 
     if action == "delete":
-        before = snapshot(category)
         name = category.name
+        deleting.record(db, request, category)
         db.delete(category)
-        audit(db, request, "delete", entity="quote_categories", entity_id=cid, before=before)
         db.commit()
         return redirect(
             request, TEMPLATES_URL + "#categories", f"{name} deleted. Quotes already written keep it."
@@ -441,9 +456,8 @@ def item_change(
     action = f.get("action", "save")
 
     if action == "delete":
-        before = snapshot(item)
+        deleting.record(db, request, item, part_of=f"Quote category {item.category.name}")
         db.delete(item)
-        audit(db, request, "delete", entity="quote_template_items", entity_id=item_id, before=before)
         db.commit()
         return redirect(request, _anchor(cid), "Item deleted.")
 

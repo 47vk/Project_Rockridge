@@ -295,8 +295,9 @@ def test_absent_undo_remove_and_future_days(owner, db):
     db.expire_all()
     assert (past.status, past.pay_cents) == ("absent", None)
     owner.post(f"/schedule/day/{past.id}", {"action": "full"})
+    # A confirmed day is pay owed: it does not go without a reason.
     refused = owner.post(f"/schedule/day/{past.id}", {"action": "remove"})
-    assert "cannot be removed" in refused.text and count(db, WorkDay) == 2
+    assert "needs a reason" in refused.text and count(db, WorkDay) == 2
     owner.post(f"/schedule/day/{past.id}", {"action": "undo"})
     owner.post(f"/schedule/day/{past.id}", {"action": "remove"})
     assert count(db, WorkDay) == 1

@@ -43,6 +43,10 @@
           <a href="/expenses/{{ e.id }}/edit?next=/project/{{ p.id }}/expenses">Edit</a>
           {{ m.void_form('/expenses/' ~ e.id ~ '/void', '/project/' ~ p.id ~ '/expenses', what='expense of ' ~ e.amount_cents|money) }}
           {% endif %}
+          {% if e.is_void %}{% set effect = '' %}
+          {% elif e.pay_status == 'on_account' and e.supplier %}{% set effect = 'It will no longer count in what is owed to ' ~ e.supplier.name ~ ", or in this project's costs." %}
+          {% else %}{% set effect = "It will no longer count in this project's costs." %}{% endif %}
+          {{ m.delete_form('/expenses/' ~ e.id ~ '/delete', '/project/' ~ p.id ~ '/expenses', what='expense of ' ~ e.amount_cents|money, effect=effect) }}
         </td>
       </tr>
       {% endfor %}

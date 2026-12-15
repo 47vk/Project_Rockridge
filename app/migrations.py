@@ -40,6 +40,22 @@ STEPS: dict[int, list] = {
     5: [  # each quote category can carry its own comments
         ("quote_categories", "comments", "TEXT NOT NULL DEFAULT ''"),
     ],
+    6: [  # entries can be deleted, and the history says what each deleted entry was
+        ("audit_log", "summary", "TEXT NOT NULL DEFAULT ''"),
+        ("audit_log", "reason", "TEXT NOT NULL DEFAULT ''"),
+        ("audit_log", "part_of", "TEXT NOT NULL DEFAULT ''"),
+        # The rules that forbade deleting outright. db.py puts back rules that allow a
+        # delete once the history holds a line about it.
+        "DROP TRIGGER IF EXISTS expenses_no_delete",
+        "DROP TRIGGER IF EXISTS supplier_payments_no_delete",
+        "DROP TRIGGER IF EXISTS customer_payments_no_delete",
+        "DROP TRIGGER IF EXISTS worker_payments_no_delete",
+        "DROP TRIGGER IF EXISTS work_days_no_delete_worked",
+        "DROP TRIGGER IF EXISTS customer_payment_edits_no_delete",
+        "DROP TRIGGER IF EXISTS worker_payment_edits_no_delete",
+        "DROP TRIGGER IF EXISTS supplier_payment_edits_no_delete",
+        "DROP TRIGGER IF EXISTS expense_edits_no_delete",
+    ],
 }
 LATEST = max(STEPS)
 

@@ -1,0 +1,90 @@
+{# Deleting a project, house, worker or supplier. Says what would go, what is kept and
+   where, or why it cannot be deleted. Nothing happens until the name is typed. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="{{ back }}">Back</a></p>
+    <h1>{{ 'Delete ' ~ label ~ '?' if plan.allowed else label ~ ' cannot be deleted' }}</h1>
+    {% if plan.allowed %}
+    <p class="lede">Deleting never removes money that involves someone else: what a worker earned, what a supplier is owed, what a client paid. Below is exactly what would go and what would be kept.</p>
+    {% endif %}
+  </div>
+</div>
+
+{{ m.errors_box(errors) }}
+
+{% macro groups(rows, show_note=false) %}
+<div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>What</th><th class="num">How many</th><th class="num">Amount</th>{% if show_note %}<th>Where it goes</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for g in rows %}
+      <tr>
+        <td>{{ g.name|capitalize }}</td>
+        <td class="num">{{ g.count }}</td>
+        <td class="num">{% if g.cents is not none %}{{ g.cents|money }}{% endif %}</td>
+        {% if show_note %}<td>{{ g.note }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endmacro %}
+
+{% if not plan.allowed %}
+<section class="panel">
+  <div class="panel-head"><h2>Why not</h2></div>
+  <p>This {{ what }} has money entries under it. Deleting it would wipe them out, and with them what is owed or has been paid:</p>
+  {{ groups(plan.blocked) }}
+  <div class="panel-head panel-head-sub"><h2>What to do instead</h2></div>
+  <ul class="plain-list">
+    {% for line in plan.advice %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+  <div class="form-actions">
+    <a class="btn btn-primary" href="{{ home }}">Back to this {{ what }}</a>
+  </div>
+</section>
+
+{% else %}
+{% if plan.kept %}
+<section class="panel">
+  <div class="panel-head"><h2>Kept</h2></div>
+  {{ groups(plan.kept, show_note=true) }}
+  <p class="hint">These stay in the system and keep counting in every total. If any was entered by mistake, delete it on its own afterwards: that asks for a reason and says what it changes.</p>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Deleted</h2></div>
+  {% if plan.deleted %}
+  {{ groups(plan.deleted) }}
+  <p class="hint">None of these carries money that counts: houses, days that were only planned, and entries already voided. The {{ what }} itself is deleted with them.</p>
+  {% else %}
+  <p class="empty">Only the {{ what }} itself. Nothing else is deleted.</p>
+  {% endif %}
+  <p class="hint">A line about everything deleted is kept in the <a href="/history">history</a>.</p>
+</section>
+
+<form method="post" action="{{ action }}" class="form">
+  {{ m.csrf() }}
+  <div class="form-grid">
+    <div class="field">
+      <label for="confirm_name">Type <strong>{{ confirm_name }}</strong> to confirm</label>
+      <input id="confirm_name" name="confirm_name" value="{{ f.confirm_name }}" maxlength="160" autocomplete="off" required>
+    </div>
+    <div class="field">
+      <label for="reason">Reason (optional)</label>
+      <input id="reason" name="reason" value="{{ f.reason }}" maxlength="300">
+      <p class="hint">Kept in the history.</p>
+    </div>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-primary"
+      data-confirm="Delete {{ label }}?&#10;{% for g in plan.kept %}Kept: {{ g.phrase }}&#10;{% endfor %}{% for g in plan.deleted %}Deleted: {{ g.phrase }}&#10;{% endfor %}The {{ what }} is removed for good."
+      data-confirm-label="Yes, delete it">Delete {{ what }}</button>
+    <a class="btn" href="{{ back }}">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

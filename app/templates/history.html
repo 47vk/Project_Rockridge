@@ -1,0 +1,50 @@
+{# What has been deleted. The entries are gone; these lines are what is kept of them. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="crumb"><a href="/settings">Settings</a></p>
+    <h1>History</h1>
+    <p class="lede">Everything that has been deleted, most recent first. The entries themselves are gone; this is the record that they existed. Nothing here can be changed or removed.</p>
+  </div>
+</div>
+
+<form method="get" action="/history" class="filters">
+  <label>Kind
+    <select name="kind">
+      <option value="">Everything</option>
+      {% for key, name in kinds %}<option value="{{ key }}" {{ 'selected' if key == kind }}>{{ name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="grow">Find <input name="q" value="{{ text }}" maxlength="80" placeholder="A name, an amount, a reason"></label>
+  <button class="btn">Show</button>
+  {% if kind or text %}<a class="btn" href="/history">Clear</a>{% endif %}
+</form>
+
+{% if rows %}
+<div class="table-wrap">
+  <table class="table history-table">
+    <thead><tr><th>Deleted</th><th>What</th><th>What it was</th><th>Reason</th><th>Device</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="nowrap">{{ row.at|localtime }}</td>
+        <td>{{ row.kind }}</td>
+        <td>
+          {{ row.summary or 'No details were kept' }}
+          {% if row.part_of %}<span class="sub">Deleted with {{ row.part_of }}</span>{% endif %}
+        </td>
+        <td>{{ row.reason }}</td>
+        <td>{{ row.device }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if older %}
+<p class="more"><a class="btn" href="/history?before={{ older }}{% if kind %}&amp;kind={{ kind }}{% endif %}{% if text %}&amp;q={{ text|urlencode }}{% endif %}">Older</a></p>
+{% endif %}
+{% else %}
+<p class="empty">{{ 'Nothing deleted matches that.' if kind or text else 'Nothing has been deleted yet.' }}</p>
+{% endif %}
+{% endblock %}

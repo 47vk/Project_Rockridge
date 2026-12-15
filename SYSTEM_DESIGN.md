@@ -69,7 +69,7 @@ Every request enters through Caddy on port 443. Caddy completes the connection o
 
 ## Features and screens
 
-The app answers three questions: what has each project cost, who is working where, and who is owed money. It also writes quotes. It is not a tax or payroll system: it does no HST calculations, no payroll deductions, no invoices, no stock control and no bank import. Keep giving receipts and statements to your accountant as you do now.
+The app answers three questions: what has each project cost, who is working where, and who is owed money. It also writes quotes and invoices. It is not a tax or payroll system: it adds HST to a quote or an invoice but keeps no HST accounts, and it does no payroll deductions, no stock control and no bank import. Keep giving receipts and statements to your accountant as you do now.
 
 | Screen | What it does |
 | --- | --- |
@@ -83,7 +83,8 @@ The app answers three questions: what has each project cost, who is working wher
 | Suppliers | Each supplier's balance owed. A supplier's page lists purchases on account and payments made; record a payment |
 | Reports | Profit by project; expenses by category, project or date range; labour by worker or project; payments in and out; CSV export; every report prints to PDF |
 | Quotes | List of quotes. A new quote is built by ticking categories, typing quantities and prices, and saving. Opening a saved quote shows it as it prints, with Download PDF beside it |
-| Settings | Business name, expense categories, password, active sessions, backup status and "Download full backup". Quote settings: company details, logo, usual comments, and the categories quotes are built from, each with its items and its own comments |
+| Invoices | List of invoices, showing which are marked paid and what the unpaid ones add up to. A new invoice is written on the same form as a quote, or filled in from a quote with Make an invoice. Opening a saved invoice shows it as it prints, with Download PDF, the Paid mark and Delete |
+| Settings | Business name, expense categories, password, active sessions, backup status and "Download full backup". Quote and invoice settings: company details, logo, usual comments, the categories quotes and invoices are built from, each with its items and its own comments, and the invoice details (HST/GST number, next invoice number, usual note) |
 
 ### Quotes
 
@@ -91,11 +92,13 @@ A quote is built from templates, added up automatically, and produced as a PDF i
 
 - **Two layouts**, chosen on each quote. *Project quote* is the pavilion and deck format: a project total at the top, then a table with its own subtotal for each category. *Single table* is the fence format: a "For" block with the customer's name and address, then every item in one table headed "Your cost", then the total. In the single table a one-amount category such as Permit is a row of its own, and when several categories are used each starts with its name.
 - **HST is a choice on each quote**, a tick box, on either layout. Ticked, the quote shows the subtotal, the HST worked out in dollars, and a total that includes it; the single table labels the line "Sales tax" with the rate beside it, as the existing fence quotes do. Not ticked, the total carries the note "* Excludes HST". The rate is set in Settings (13% to start with), and a quote keeps the rate it was saved with.
-- **Customer name** is optional. When filled in it prints with the address.
+- **Customer name** is optional. When filled in it prints in bold with the address.
+- **Bold figures.** The subtotal, the tax and the total, labels and amounts alike, print in bold on both layouts.
 - **Finding a quote.** Every quote is given a number no other quote has, and saving a second quote under a number already used is refused. The list of quotes can be searched by number, address, city or customer name.
 - **Shared fences.** A fence shared with a neighbour is quoted by typing the customer's share as the unit price; the column is headed "Your cost". There is no separate quote for the neighbour.
 - **Viewing.** Opening a saved quote shows its PDF page by page, as pictures made on the server. This works in every browser, including phones and browsers with no PDF viewer of their own, which would otherwise offer the file as a download. Download PDF gives the file itself.
 - **Starting empty.** A new quote's address, city and customer name start empty; nothing is carried over from an earlier quote. Only the number is filled in, with the next free one.
+- **Address suggestions.** As the address is typed, the addresses and job names already in the system are offered under the box: those on earlier quotes and invoices (found by address or by customer name) and the names of projects. Choosing one fills in its city, and the customer's name if that box is still empty. The City box offers the cities already used. All of this comes from the system's own database. Nothing is sent to, or loaded from, a map or address service, so no address leaves the system and the page policy needs no exception. Suggestions from an outside service (Google needs an account and a payment card; free ones exist) were considered and left out for that reason.
 
 - **Categories.** A quote is made of categories such as Deck & Roof, Pavilion, Fence and Optional items. On a new quote the owner ticks the ones that apply. Each has one name, used both in the project total and as the heading of its table.
 - **Items.** Ticking a category fills in its usual item descriptions. The owner types a quantity and a unit price on the rows that apply. A row with no quantity is left off the quote. A row can be reworded for one quote, and extra rows can be added.
@@ -106,6 +109,28 @@ A quote is built from templates, added up automatically, and produced as a PDF i
 - **Font.** The existing quotes are set in Century Gothic, a commercial font that cannot be copied into the app. Where the machine has it, it is used. On the server the PDF uses TeX Gyre Adventor, a free font of the same design installed with apt (`fonts-texgyre`). The few labels that were in Arial use the PDF's built-in Helvetica.
 - **Templates.** Company name, the line under it, contact details, closing words, the note beside the total, the next quote number, the logo, the usual comments, and the categories with their items and their own comments are all edited under Settings. A saved quote keeps its own copy of every name and description, so changing or deleting a template never alters a quote already written.
 - **Numbering.** A new quote is filled in with the next free number: one more than the highest number used so far, or 1001 for the very first. If a next number is set in Settings, numbering continues from that instead. The number can be overtyped, but two quotes cannot share one.
+
+### Invoices
+
+An invoice is written, added up, viewed and downloaded exactly as a quote is: the same form, the same categories and items, the same two layouts, the same address suggestions and the same PDF code. It follows the business's own invoice, which is the fence quote's single-table layout with these differences.
+
+- **Heading.** It is headed "INVOICE #" with its number, then the date, then the business's HST/GST number in bold.
+- **No comments page.** A quote's comments (how long it is valid, the deposit) do not belong on an invoice.
+- **A note under the total**, in small italic type, in the place where the business's sample invoice carried a line saying payment had been received. That line is not used. The note is optional and is for things like how to pay or when payment is due. An invoice with no note prints nothing there.
+- **HST is ticked to start with**, because an invoice from a registered business charges it. It can be unticked. Without HST the invoice shows the total alone: no tax line, and no "Excludes HST" note, which on a quote means tax is still to come.
+- **The single-table layout is chosen to start with**, as on the sample. The project layout is there for a job that was quoted that way.
+
+**What is set once in Settings**, and used on every invoice until changed there: the HST/GST number, the number the next invoice is offered, and the usual note a new invoice starts with. The company name, contact details, logo, closing words and HST rate are the ones quotes use. The HST/GST number starts empty and the line is left off until it is filled in; the invoice form and the invoice's own page say so while it is missing. It is a detail of the business, not of one invoice, so an invoice printed again later carries the number then in Settings.
+
+**Made from a quote.** A quote's page has Make an invoice. It opens a new invoice filled in with the quote's customer, address, layout and every row, with today's date and an invoice number. Nothing is saved until it is saved there, everything can be changed first, and the quote is not altered. The invoice remembers which quote it came from.
+
+**Numbers.** Invoices have a series of their own, so a quote and an invoice may share a number and two invoices may not. Each new invoice is offered the next number, which the owner sets once in Settings to continue from the invoices already issued. It then moves up by itself every time an invoice is saved. A number is therefore never given to a second invoice, even after the first is deleted: an invoice that reached a client keeps its number to itself.
+
+**An invoice is a document and nothing more.** Saving, changing or deleting one changes no balance anywhere. What a client has paid is recorded on the project's Finance tab, and only there, so there is one answer to "what does this client owe" and not two that can disagree.
+
+**Paid and Unpaid** are marks the owner puts on an invoice, on its page, with the day it was paid. The list shows the mark on every invoice, how many are not marked paid and what they add up to, and can show only the paid or only the unpaid ones. The mark is the owner's own note: it records no payment and moves no total, and both the alert and the message after it say that the money itself goes on the project's Finance tab. It can be taken off again. It is not printed: the PDF is the same either way.
+
+**Deleting an invoice** needs a reason, unlike deleting a quote, because an invoice may already be with a client. The History line keeps its number, who it was for, its total, whether it was marked paid and why it went. The database refuses to remove an invoice the history does not record. To correct an invoice, Edit is the right step; Delete is for one written by mistake.
 
 ### How projects are organised
 
@@ -165,7 +190,34 @@ Three running balances show who is owed money at any moment.
 - Changing a saved expense's amount needs a reason, which is shown under the expense from then on with the old and new amount. Its other details can be changed without one.
 - When the agreed price changes because of extra work, you edit the price on the project; the change is recorded in the audit log.
 
-Nothing is ever hard-deleted. An expense or payment entered by mistake is voided with a reason and stays in the database, so past totals can always be explained.
+### Voiding and deleting
+
+An entry made by mistake can be dealt with in two ways.
+
+- **Void** keeps it on screen, crossed out, with the reason, and leaves it out of every total. It is for an expense or payment that should stay visible as a mistake.
+- **Delete** removes it for good from every list and every total. What stays is one line on the History page saying what it was (date, amount, who, which project), when it was deleted, from which device and why. A voided entry can be deleted too.
+
+A single entry is deleted on its own, deliberately:
+
+| What | How |
+| --- | --- |
+| An expense, a payment (from a client, to a worker, to a supplier), a confirmed work day | Delete beside the entry, with a reason. The alert says what it changes, for example "What Sam Ortiz is owed goes down by $240.00" |
+| An invoice | Delete on the invoice's page, with a reason. It changes no balance, but it may already be with a client |
+| A planned or absent work day, a quote, a quote category or item | The alert only |
+| An expense category | Only while no expense uses it; otherwise it is archived |
+
+**Deleting a project, house, worker or supplier never removes or changes money that involves someone else.** A day a worker was confirmed as having worked is pay he is owed whatever happens to the project. A purchase on a supplier's account is still owed to the supplier. Money a client paid was really received. None of that may disappear as a side effect of deleting the thing it was filed under. So each such entry is either kept and re-filed where it still counts, or it stops the delete until it has been dealt with on its own.
+
+| Deleting | Money entries under it | What goes with it |
+| --- | --- | --- |
+| A project | Payments from clients stop the delete: mark the job Done instead, or delete the payments first, each with a reason. Its expenses and confirmed work days are kept and moved to General, so what workers and suppliers are owed does not change; each expense's description then says which project it was under | Houses, days that were only planned or absent, payments already voided |
+| A house | Nothing stops it. Its payments are kept and wait under "Payments not yet given to a house" to be given to the right one; its expenses stay with the project under All houses | Only the house |
+| A worker | Confirmed work days or payments stop the delete: untick Active instead, which keeps everything | Days that were only planned or absent, payments already voided |
+| A supplier | Expenses bought from it or payments to it stop the delete: tick Archived instead, or edit an expense to move it to the right supplier | Expenses and payments already voided |
+
+Before any of these, a page shows exactly what would be kept, what would be deleted, or why it cannot be deleted and what to do instead. The name must be typed to confirm, on top of the usual alert. For a job that is finished or cancelled the right step is Done, not Delete: Delete is for something entered by mistake.
+
+The login, the settings and the history itself cannot be deleted. The history can be added to and never changed: the database refuses an update or delete on it. It also refuses to delete an expense, a payment, a confirmed work day or an invoice unless the history already holds a line about it, so nothing with money in it can disappear without a trace, even through a fault in the app.
 
 The duplicate warning appears when a new expense has the same date, amount and supplier as an existing one. Each form also carries a one-time token, so a submit that is retried on a weak phone connection saves once.
 
@@ -188,13 +240,15 @@ All money is stored as whole cents in integer columns, never as floating point, 
 | work\_days | id, worker\_id, project\_id, date, status (planned/worked/absent), half\_days (1 or 2), rate\_cents, pay\_cents, note | rate\_cents and pay\_cents are stored when the day is confirmed. No project means general labour |
 | worker\_payments | id, worker\_id, date, amount\_cents, method, note, voided\_at, void\_reason | |
 | receipts | id, sha256, mime, size, stored\_path, uploaded\_at | Files on disk under /var/lib/ridge/receipts; JPEG, PNG, HEIC and PDF only |
-| audit\_log | id, at, action, entity, entity\_id, before\_json, after\_json, device, ip | Append-only record of every change |
-| settings | key, value | Business name, session timeouts, and what prints on a quote: company name, contact details, closing words, usual comments, next quote number |
+| audit\_log | id, at, action, entity, entity\_id, before\_json, after\_json, device, ip, summary, reason, part\_of | Append-only record of every change. For a delete, summary says in words what the entry was, reason why it went, and part\_of what it was deleted along with; the History page reads these |
+| settings | key, value | Business name, session timeouts, what prints on a quote (company name, contact details, closing words, usual comments, next quote number) and what only an invoice has (invoice\_hst\_number, invoice\_next\_number, invoice\_note) |
 | quote\_categories | id, name, kind (items/amount), position, comments | The parts of a job that can be ticked on a quote. comments is the category's own list, empty when it uses the usual comments |
 | quote\_template\_items | id, category\_id, description, position | The usual item descriptions of a category |
 | quotes | id, number, date, customer\_name, address, city, layout (sections/simple), tax\_rate\_bp, comments, created\_at, updated\_at | number is unique. tax\_rate\_bp is the HST rate added to this quote (1300 = 13%), empty when it excludes HST. The logo is a file in the data folder, not in the database |
 | quote\_sections | id, quote\_id, position, name, kind, amount\_cents | A quote's own copy of each category it uses; amount\_cents only for a one-amount section |
 | quote\_lines | id, section\_id, position, description, qty\_hundredths, unit\_price\_cents | Quantity is stored in hundredths, so 12.5 is exact. Row total = quantity × unit price, rounded half up to the cent |
+| invoices | id, number, date, customer\_name, address, city, layout, tax\_rate\_bp, note, quote\_number, paid\_on, created\_at, updated\_at | number is unique among invoices. note prints under the total. quote\_number is the quote it was made from, if any. paid\_on is the Paid mark, empty while unpaid; it is a note and counts in no total |
+| invoice\_sections, invoice\_lines | as quote\_sections and quote\_lines | An invoice's own copy of its categories and rows, so changing a quote or a template never alters an invoice |
 | user | id, username, password\_hash, failed\_logins, locked\_until | Exactly one row |
 | sessions | id\_hash, created\_at, last\_seen, expires\_at, device, ip, user\_agent | Server-side sessions, revocable |
 
@@ -359,14 +413,14 @@ ridge/
     web.py             templates, redirects, form helpers
     cli.py             init-user, set-password, seed-demo, clear-entries
     routes/            home, projects, expenses, schedule, workers,
-                       suppliers, quotes, reports, settings
+                       suppliers, quotes, invoices, reports, settings
     services/          balances, project totals, schedule, CSV exports,
-                       backup download, quotes, audit log
+                       backup download, quotes, invoices, audit log
     templates/         Jinja2 pages
     static/            app.css, app.js, favicon.svg (all written for this app)
   (app/migrations.py)  numbered upgrade steps for databases that hold data
   tests/               pytest: day pay, balances, project totals,
-                       schedule rules, login, quotes, backup
+                       schedule rules, login, quotes, invoices, backup
   deploy/
     device-cert.ps1    laptop: the device authority and the device certificates
     push.ps1           laptop: upload, then run setup, a deploy or a device update
@@ -392,6 +446,6 @@ Tests cover day pay, the three balances and project totals with exact expected c
 
 The app in this folder runs locally and covers stages 2 to 4: login, both project sections, expenses, the labour schedule, workers, suppliers, customer payments, reports and CSV export. See [README.md](README.md) for how to run it.
 
-The full backup download and everything on the server side of stage 1 are built as well: the device certificates, the server setup, deploys with roll-back, the nightly backup, restore and the heartbeat, all in `deploy/`. The setup, a deploy, the nightly backup to Spaces and a restore from it have been run on the real droplet (December 2026), and from outside only SSH and the web ports answer. The certificates were shown on the laptop to admit allowed devices and refuse all others on a real TLS connection; the same test in a browser against the droplet waits for the address to exist in DNS.
+The full backup download and everything on the server side of stage 1 are built as well: the device certificates, the server setup, deploys with roll-back, the nightly backup, restore and the heartbeat, all in `deploy/`. The setup, a deploy, the nightly backup to Spaces and a restore from it have been run on the real droplet (December 2026), and from outside only SSH and the web ports answer. The address has its HTTPS certificate, a Windows laptop and a Mac have each opened the site with their device certificates, and a request without one is refused. A phone has not been tried yet.
 
 Not built yet: receipt photos, the audit log screen (changes are recorded but there is no page to read them), the chart on Home, and automatic tests on every change (CI).

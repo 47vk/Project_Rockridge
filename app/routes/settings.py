@@ -14,8 +14,8 @@ from starlette.background import BackgroundTask
 
 from ..auth import MIN_PASSWORD_LENGTH, current_session, hash_password, verify_password
 from ..db import get_db, get_setting, set_setting
-from ..models import Category, SessionRow, User
-from ..services import backup
+from ..models import Category, Expense, SessionRow, User
+from ..services import backup, deleting
 from ..services.audit import audit, snapshot
 from ..util import utcnow
 from ..web import form_dict, get_or_404, redirect, render, today_for
@@ -32,6 +32,8 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
         title="Settings",
         business=get_setting(db, "business_name", "Ridge"),
         categories=db.scalars(select(Category).order_by(Category.archived, Category.id)).all(),
+        # How many expenses sit under each category: one in use can be archived, not deleted.
+        category_use=dict(db.execute(select(Expense.category_id, func.count()).group_by(Expense.category_id)).all()),
         sessions=db.scalars(select(SessionRow).order_by(SessionRow.last_seen.desc())).all(),
         current_hash=request.state.session_hash,
         min_password=MIN_PASSWORD_LENGTH,
@@ -87,6 +89,23 @@ def category_update(
     audit(db, request, "update", category, before=before)
     db.commit()
     return redirect(request, "/settings#categories", "Category updated.")
+
+
+@router.post("/settings/categories/{cid}/delete")
+def category_delete(cid: int, request: Request, db: Session = Depends(get_db)):
+    """Delete an expense category that nothing uses. One with expenses under it is archived instead."""
+    category = get_or_404(db, Category, cid)
+    used = deleting.category_in_use(db, category)
+    if used:
+        return redirect(
+            request, "/settings#categories",
+            f"{category.name} has {used} expense{'s' if used != 1 else ''} under it, so it cannot be deleted. "
+            "Archive it instead.", "error",
+        )
+    name = category.name
+    deleting.delete_entry(db, request, category)
+    db.commit()
+    return redirect(request, "/settings#categories", f"{name} deleted.")
 
 
 @router.post("/settings/password")

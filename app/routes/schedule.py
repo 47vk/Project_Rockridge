@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..auth import current_session
 from ..db import get_db
 from ..models import Project, WorkDay, Worker
+from ..services import deleting
 from ..services.audit import audit, snapshot
 from ..services.schedule import ScheduleError, confirm_planned, copy_week, plan_day, set_day
 from ..util import monday_of, parse_date, to_int
@@ -156,13 +157,20 @@ def change_day(
     is_future = entry.date > today_for(request)
     before = snapshot(entry)
 
-    if action == "remove":
-        if entry.status == "worked":
-            return redirect(request, back, "A confirmed day cannot be removed. Mark it absent instead.", "error")
-        db.delete(entry)
-        audit(db, request, "delete", entity="work_days", entity_id=day_id, before=before)
+    if action in ("remove", "delete"):
+        # A day that was only planned, or marked absent, carries no pay and goes at once.
+        # A confirmed day is pay owed to someone, so deleting it needs a reason.
+        reason = f.get("reason", "")[:300]
+        confirmed = entry.status == "worked"
+        if confirmed and not reason:
+            return redirect(
+                request, back,
+                "A confirmed day is pay owed, so deleting it needs a reason. Delete it from the worker's page.",
+                "error",
+            )
+        deleting.delete_entry(db, request, entry, reason)
         db.commit()
-        return redirect(request, back)
+        return redirect(request, back, "Confirmed day deleted. It is listed in the history." if confirmed else None)
 
     try:
         if action in ("full", "half"):

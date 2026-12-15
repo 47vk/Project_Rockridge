@@ -1,19 +1,22 @@
-{# Settings > Quotes: what is printed on every quote, and the templates a quote is built from. #}
+{# Settings > Quotes and invoices: what is printed on every quote and invoice, and the
+   templates they are built from. #}
 {% extends "base.html" %}
 {% block content %}
 <div class="page-head">
   <div>
     <p class="crumb"><a href="/settings">Settings</a></p>
-    <h1>Quote settings</h1>
-    <p class="lede">What prints on every quote, and the categories and items a quote is built from.</p>
+    <h1>Quote and invoice settings</h1>
+    <p class="lede">What prints on every quote and invoice, and the categories and items they are built from. Set once here, and used until you change it.</p>
   </div>
   <div class="actions">
     <a class="btn" href="/quotes">All quotes</a>
+    <a class="btn" href="/invoices">All invoices</a>
     <a class="btn btn-primary" href="/quotes/new">New quote</a>
   </div>
 </div>
 
 <div class="panel-head"><h2>Business details</h2></div>
+<p class="hint">Used on quotes and on invoices alike.</p>
 <form method="post" action="/settings/quotes/business" class="form">
   {{ m.csrf() }}
   <div class="form-grid">
@@ -50,13 +53,41 @@
     <div class="field">
       <label for="quote_tax_rate">HST rate (%)</label>
       <input id="quote_tax_rate" name="quote_tax_rate" value="{{ biz.quote_tax_rate }}" inputmode="decimal" maxlength="6" required>
-      <p class="hint">Added to a quote when "Add HST" is ticked on it. Quotes already saved keep the rate they were saved with.</p>
+      <p class="hint">Added to a quote or an invoice when "Add HST" is ticked on it. Those already saved keep the rate they were saved with.</p>
     </div>
   </div>
   <div class="form-actions">
     <button class="btn btn-primary">Save business details</button>
   </div>
 </form>
+
+<section class="panel" id="invoices">
+  <div class="panel-head"><h2>Invoice details</h2></div>
+  <p class="hint">What only an invoice has. Everything else on an invoice (company name, contact details, logo, closing words, HST rate) comes from the business details above.</p>
+  <form method="post" action="/settings/quotes/invoices" class="form">
+    {{ m.csrf() }}
+    <div class="form-grid">
+      <div class="field">
+        <label for="invoice_hst_number">HST/GST number</label>
+        <input id="invoice_hst_number" name="invoice_hst_number" value="{{ inv.invoice_hst_number }}" maxlength="40" autocomplete="off">
+        <p class="hint">Printed on every invoice under the date, as "HST/GST" followed by this number. While it is empty, the line is left off.</p>
+      </div>
+      <div class="field">
+        <label for="invoice_next_number">Next invoice number</label>
+        <input id="invoice_next_number" name="invoice_next_number" value="{{ inv.invoice_next_number }}" maxlength="30" autocomplete="off">
+        <p class="hint">Invoices have a number series of their own, separate from quotes. The next invoice will be offered <b>#{{ next_invoice }}</b>. Put a number here to continue from your existing invoices. It moves up by itself each time an invoice is saved, so a number is never given to two invoices, even after one is deleted.</p>
+      </div>
+      <div class="field">
+        <label for="invoice_note">Usual note</label>
+        <textarea id="invoice_note" name="invoice_note" rows="3" maxlength="600">{{ inv.invoice_note }}</textarea>
+        <p class="hint">Optional. A new invoice starts with this note, printed in small type under the total: how to pay, or when payment is due. It can be changed or cleared on each invoice.</p>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary">Save invoice details</button>
+    </div>
+  </form>
+</section>
 
 <section class="panel" id="logo">
   <div class="panel-head"><h2>Logo</h2></div>

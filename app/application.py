@@ -12,7 +12,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from . import auth
 from .config import Settings, get_settings
 from .db import init_db, make_engine
-from .routes import expenses, home, projects, quotes, reports, schedule, settings as settings_routes
+from .routes import expenses, home, invoices, projects, quotes, removal, reports, schedule
+from .routes import settings as settings_routes
 from .routes import suppliers, workers
 from .web import STATIC_DIR
 
@@ -79,6 +80,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     app.include_router(auth.public)
     app.include_router(auth.protected)
-    for module in (home, projects, quotes, expenses, schedule, workers, suppliers, reports, settings_routes):
+    for module in (
+        home, projects, quotes, invoices, expenses, schedule, workers, suppliers, reports, settings_routes, removal
+    ):
         app.include_router(module.router)
     return app

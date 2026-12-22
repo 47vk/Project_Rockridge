@@ -73,8 +73,12 @@ def edit_page(
     subject: str,
     amount_label: str,
     status_code: int = 200,
+    days: list[dict] | None = None,
+    who: str = "",
+    loose: int = 0,
 ):
-    """The change-payment page. `subject` reads after 'Change this payment', e.g. 'to Sam Ortiz'."""
+    """The change-payment page. `subject` reads after 'Change this payment', e.g. 'to Sam Ortiz'.
+    For a payment to a worker, `days` lists the days it can be ticked against."""
     return render(
         request,
         "payment_edit.html",
@@ -89,4 +93,7 @@ def edit_page(
         crumb=crumb,
         subject=subject,
         amount_label=amount_label,
+        days=days,
+        who=who,
+        loose=loose,
     )

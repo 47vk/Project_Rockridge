@@ -80,6 +80,9 @@ python -m pytest tests
 - Expenses per project, per house or general; paid now or on a supplier's account; returns; duplicate warning; void with a reason
 - Weekly labour schedule: plan, copy last week, confirm each day as full, half or absent
 - Workers with day rates, pay earned, payments and balance
+- A month calendar on each worker's page: scheduled days (blue), worked days waiting for payment (amber) and paid days (green), with the month's totals; tapping a date lists the project, the pay and the payment that paid it
+- Paid days are ticked by the owner when recording a payment to a worker, and can be changed on the payment later. A day is paid only because a recorded payment's money is against it, so the calendar always agrees with the balance owed; voiding or deleting a payment puts its days back to pending
+- The line under the sales tax on an invoice, above the total
 - Suppliers with purchases on account, payments and balance
 - Reports for any period, CSV exports, print styles
 - Settings: business name, expense categories, password, active sessions

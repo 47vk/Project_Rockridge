@@ -429,6 +429,34 @@ class WorkerPaymentEdit(PaymentEditMixin, Base):
     __table_args__ = _edit_table_args("worker_payment_edits")
 
 
+class PaymentDay(Base):
+    """Money from one payment to a worker, put against one day that worker worked.
+
+    This is what makes a day 'paid' on the worker's calendar. It says which days the
+    money is FOR and nothing else: what a worker has earned, has been paid and is owed
+    is still worked out from the days and the payments themselves, so these rows can
+    never make a balance wrong. They go with their payment or their day (see
+    services/paydays.py).
+    """
+
+    __tablename__ = "worker_payment_days"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payment_id: Mapped[int] = mapped_column(ForeignKey("worker_payments.id", ondelete="CASCADE"))
+    work_day_id: Mapped[int] = mapped_column(ForeignKey("work_days.id", ondelete="CASCADE"))
+    amount_cents: Mapped[int] = mapped_column(Integer)
+
+    payment: Mapped[WorkerPayment] = relationship()
+    work_day: Mapped[WorkDay] = relationship()
+
+    __table_args__ = (
+        UniqueConstraint("payment_id", "work_day_id", name="uq_worker_payment_days"),
+        CheckConstraint("amount_cents > 0", name="ck_worker_payment_days_amount"),
+        Index("ix_worker_payment_days_day", "work_day_id"),
+        STRICT,
+    )
+
+
 class QuoteCategory(Base):
     """A selectable part of a quote, such as 'Pavilion' or 'Optional items'.
 

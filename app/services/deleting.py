@@ -181,9 +181,10 @@ def _remove(db: Session, model, ids: list[int]) -> None:
         db.execute(delete(model).where(model.id.in_(chunk)))
 
 
-def delete_entry(db: Session, request: Request | None, obj, reason: str = "") -> None:
-    """Delete one expense, payment, work day, quote, invoice or category, leaving its history line."""
-    record(db, request, obj, reason=reason)
+def delete_entry(db: Session, request: Request | None, obj, reason: str = "", also: str = "") -> None:
+    """Delete one expense, payment, work day, quote, invoice or category, leaving its
+    history line. `also` adds to what that line says, such as the days a payment was for."""
+    record(db, request, obj, reason=reason, also=also)
     if isinstance(obj, (Quote, Invoice)):
         db.flush()
         db.delete(obj)  # its sections and lines go with it

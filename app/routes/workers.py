@@ -9,10 +9,11 @@ from ..auth import current_session
 from ..db import get_db
 from ..models import WorkDay, Worker, WorkerPayment, WorkerPaymentEdit
 from ..money import format_cents, parse_cents
-from ..services import deleting
+from ..services import deleting, paydays
 from ..services.audit import audit, snapshot
 from ..services.payments import RESULT_MESSAGE, change_payment, edit_form_values, edit_page
 from ..services.totals import worker_balances
+from ..util import parse_date
 from ..web import (
     consume_form_token,
     form_dict,
@@ -20,6 +21,7 @@ from ..web import (
     parse_payment,
     redirect,
     render,
+    today_for,
     void_row,
 )
 
@@ -68,7 +70,20 @@ def worker_create(request: Request, db: Session = Depends(get_db), f: dict = Dep
 
 @router.get("/workers/{wid}")
 def worker_detail(wid: int, request: Request, db: Session = Depends(get_db)):
+    """A worker's page. `month` (2026-12) picks the month the calendar shows, and `day`
+    (2026-12-15) the date whose details are listed under it."""
     worker = get_or_404(db, Worker, wid)
+    today = today_for(request)
+    try:
+        chosen = parse_date(request.query_params.get("day"))
+    except ValueError:
+        chosen = None
+    month = request.query_params.get("month")
+    # A date on its own opens the month it is in.
+    first = paydays.parse_month(month, today) if month or chosen is None else chosen.replace(day=1)
+    against = paydays.covered(db, wid)
+    used = paydays.used(db, wid)
+    covers = paydays.days_by_payment(db, wid)
     days = db.scalars(
         select(WorkDay)
         .where(WorkDay.worker_id == wid, WorkDay.status != "planned")
@@ -92,6 +107,20 @@ def worker_detail(wid: int, request: Request, db: Session = Depends(get_db)):
         b=worker_balances(db)[wid],
         days=days,
         payments=payments,
+        cal=paydays.month_view(db, wid, first, today, chosen),
+        chosen=chosen,
+        detail=paydays.day_detail(db, wid, chosen) if chosen else [],
+        against=against,
+        # Under each payment: the days it is for, and what of it is not against a day.
+        pay_info={
+            p.id: {
+                "days": paydays.span_text(covers.get(p.id, [])),
+                "left": 0 if p.voided_at else p.amount_cents - used.get(p.id, 0),
+            }
+            for p in payments
+        },
+        open_days=paydays.open_days(db, wid),
+        loose=paydays.loose_cents(db, wid),
     )
 
 
@@ -134,13 +163,43 @@ def worker_payment_add(
         return redirect(request, back, "That payment was already saved.")
     payment = WorkerPayment(worker_id=wid, date=day, amount_cents=cents, method=method, note=note)
     db.add(payment)
+    # The days ticked on the form are what this payment is for.
+    ticked = paydays.ticked_ids(f)
+    outcome = paydays.cover(db, payment, ticked)
     audit(db, request, "create", payment)
     db.commit()
-    return redirect(request, back, "Payment to worker recorded.")
+    if ticked:
+        more = outcome.text()
+    elif paydays.open_days(db, wid):
+        more = "No days were ticked, so no day is marked paid by it."
+    else:
+        more = ""
+    return redirect(request, back + "#payments", f"Payment to worker recorded. {more}".strip())
 
 
-def _payment_edit_page(request: Request, payment: WorkerPayment, f: dict, errors: list[str], status_code: int = 200):
+@router.post("/workers/{wid}/cover-oldest")
+def worker_cover_oldest(wid: int, request: Request, db: Session = Depends(get_db)):
+    """Put money already paid, and not against any day, onto the oldest days still
+    waiting. No payment is added or changed: this only says what the money was for."""
+    worker = get_or_404(db, Worker, wid)
+    back = f"/workers/{wid}#payments"
+    outcome = paydays.spread(db, wid)
+    if not outcome.full and not outcome.part:
+        return redirect(request, back, "There was nothing to put against a day.", "error")
+    audit(db, request, "cover_days", entity="workers", entity_id=wid)
+    db.commit()
+    text = outcome.text().replace(" of this payment is not against", " is still not against")
+    return redirect(request, back, f"Money already paid to {worker.name} was put against the oldest days. {text}")
+
+
+def _payment_edit_page(
+    request: Request, db: Session, payment: WorkerPayment, f: dict, errors: list[str], status_code: int = 200
+):
     worker = payment.worker
+    days = paydays.open_days(db, worker.id, payment)
+    if "days_shown" in f:  # the form came back with a mistake in it: keep what was ticked
+        for entry in days:
+            entry["ticked"] = bool(f.get(f"day_{entry['day'].id}"))
     return edit_page(
         request,
         payment,
@@ -153,6 +212,9 @@ def _payment_edit_page(request: Request, payment: WorkerPayment, f: dict, errors
         crumb=worker.name,
         subject=f"to {worker.name}",
         amount_label="Amount paid",
+        days=days,
+        who=worker.name,
+        loose=sum(left for _p, left in paydays.loose(db, worker.id, skip_id=payment.id)),
     )
 
 
@@ -161,27 +223,42 @@ def worker_payment_edit_form(payment_id: int, request: Request, db: Session = De
     payment = get_or_404(db, WorkerPayment, payment_id)
     if payment.voided_at is not None:
         return redirect(request, f"/workers/{payment.worker_id}", "A voided payment cannot be changed.", "error")
-    return _payment_edit_page(request, payment, edit_form_values(payment), [])
+    return _payment_edit_page(request, db, payment, edit_form_values(payment), [])
 
 
 @router.post("/worker-payments/{payment_id}/edit")
 def worker_payment_edit(
     payment_id: int, request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)
 ):
-    """Change a saved payment to a worker. A new amount, date or method needs a reason."""
+    """Change a saved payment to a worker. A new amount, date or method needs a reason.
+    Changing only the days it is for needs none: no money changes."""
     payment = get_or_404(db, WorkerPayment, payment_id)
     back = f"/workers/{payment.worker_id}"
     if payment.voided_at is not None:
         return redirect(request, back, "A voided payment cannot be changed.", "error")
     before = snapshot(payment)
+    days_before = [(day.id, cents) for day, cents in paydays.days_of(db, payment)]
     try:
         result = change_payment(db, payment, WorkerPaymentEdit, f)
     except ValueError as exc:
-        return _payment_edit_page(request, payment, f, [str(exc)], 400)
-    if result != "same":
-        audit(db, request, "update", payment, before=before)
-        db.commit()
-    return redirect(request, back, RESULT_MESSAGE[result])
+        db.rollback()
+        return _payment_edit_page(request, db, payment, f, [str(exc)], 400)
+    more = ""
+    if "days_shown" in f:
+        # The page listed the days, so what is ticked is what the payment is for.
+        ticked = paydays.ticked_ids(f)
+        outcome = paydays.cover(db, payment, ticked)
+        more = outcome.text() if ticked else "It is not against any day now."
+    elif paydays.fit(db, payment):
+        more = "It no longer covers every day it was against: the latest of them are payment pending again."
+    days_changed = [(day.id, cents) for day, cents in paydays.days_of(db, payment)] != days_before
+    if result == "same" and not days_changed:
+        db.rollback()
+        return redirect(request, back, RESULT_MESSAGE["same"])
+    audit(db, request, "update", payment, before=before)
+    db.commit()
+    first = RESULT_MESSAGE[result] if result != "same" else "The days this payment is for were changed."
+    return redirect(request, back + "#payments", f"{first} {more if days_changed else ''}".strip())
 
 
 @router.post("/worker-payments/{payment_id}/void")
@@ -195,10 +272,13 @@ def worker_payment_void(
     if not f.get("reason"):
         return redirect(request, back, "Give a reason for voiding the payment.", "error")
     before = snapshot(payment)
+    # A void payment no longer counts, so the days it paid are waiting for payment again.
+    freed = paydays.release_payment(db, payment)
     void_row(payment, f["reason"])
     audit(db, request, "void", payment, before=before)
     db.commit()
-    return redirect(request, back, "Payment voided.")
+    more = f" The days it paid ({paydays.span_text(freed)}) are payment pending again." if freed else ""
+    return redirect(request, back, "Payment voided." + more)
 
 
 @router.post("/worker-payments/{payment_id}/delete")
@@ -212,6 +292,9 @@ def worker_payment_delete(
     if not reason:
         return redirect(request, back, deleting.REASON_NEEDED, "error")
     amount = format_cents(payment.amount_cents)
-    deleting.delete_entry(db, request, payment, reason)
+    freed = [day.date for day, _cents in paydays.days_of(db, payment)]
+    # The money against its days goes with the payment, so those days wait for payment again.
+    deleting.delete_entry(db, request, payment, reason, also=f"was for {paydays.span_text(freed)}" if freed else "")
     db.commit()
-    return redirect(request, back, f"Payment of {amount} deleted. It is listed in the history.")
+    more = f" The days it paid ({paydays.span_text(freed)}) are payment pending again." if freed else ""
+    return redirect(request, back, f"Payment of {amount} deleted. It is listed in the history.{more}")

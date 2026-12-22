@@ -14,10 +14,115 @@
   {{ m.figure('Paid ahead' if b.balance < 0 else 'Balance owed', b.balance|abs if b.balance < 0 else b.balance) }}
 </section>
 
+{# The month at a glance: which days were scheduled, which were worked and are waiting
+   for payment, and which a payment has been ticked against. Every colour comes from
+   what is recorded on the schedule and under Pay below; nothing is marked here. #}
+<section class="panel" id="calendar">
+  <div class="panel-head">
+    <h2>Calendar</h2>
+    <a href="/schedule?week={{ (chosen or cal.first).isoformat() }}">Open schedule</a>
+  </div>
+  <div class="cal-head">
+    <a class="btn btn-small" href="/workers/{{ w.id }}?month={{ cal.prev }}#calendar" aria-label="Previous month">‹</a>
+    <strong>{{ cal.title }}</strong>
+    <a class="btn btn-small" href="/workers/{{ w.id }}?month={{ cal.next }}#calendar" aria-label="Next month">›</a>
+  </div>
+  <table class="cal">
+    <thead>
+      <tr>{% for name in ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun') %}<th scope="col">{{ name }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for week in cal.weeks %}
+      <tr>
+        {% for c in week %}
+        {% if c %}
+        <td class="{{ 'cal-' ~ c.state if c.state }} {{ 'cal-today' if c.today }} {{ 'cal-chosen' if c.chosen }}">
+          <a href="/workers/{{ w.id }}?month={{ cal.key }}&amp;day={{ c.date.isoformat() }}#day"
+             aria-label="{{ c.date|longdate }}: {{ c.name }}{% if c.label in ('Full', 'Half') %}, {{ c.label|lower }} day{% endif %}"
+             {{ 'aria-current=date' if c.today }}>
+            <span class="cal-num">{{ c.date.day }}</span>
+            <span class="cal-label">{{ c.label }}</span>
+          </a>
+        </td>
+        {% else %}
+        <td class="cal-blank"></td>
+        {% endif %}
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <ul class="cal-legend" aria-label="What the colours mean">
+    <li><span class="cal-key cal-planned"></span>Scheduled</li>
+    <li><span class="cal-key cal-pending"></span>Payment pending</li>
+    <li><span class="cal-key cal-paid"></span>Paid</li>
+    <li><span class="cal-key cal-absent"></span>Absent</li>
+  </ul>
+  <p class="summary-line">
+    {{ cal.title }}:
+    {% if cal.worked_days %}
+    <b>{{ '%g'|format(cal.worked_days) }} day{{ 's' if cal.worked_days != 1 }}</b> worked, <b>{{ cal.earned|money }}</b> earned ·
+    <b>{{ cal.paid|money }}</b> paid, <b>{{ cal.pending|money }}</b> payment pending
+    {% else %}
+    no days worked
+    {% endif %}
+    {% if cal.planned_days %} · <b>{{ '%g'|format(cal.planned_days) }} day{{ 's' if cal.planned_days != 1 }}</b> scheduled{% endif %}
+  </p>
+
+  {% if chosen %}
+  <div class="cal-detail" id="day">
+    <h3>{{ chosen|dow }} {{ chosen|longdate }}</h3>
+    {% if detail %}
+    {# A list, not a table: it has to read well on a phone, where the calendar is used most. #}
+    <ul class="cal-entries">
+      {% for d in detail %}
+      <li>
+        <p class="cal-entry-what">
+          <strong>{% if d.day.project %}<a href="/project/{{ d.day.project_id }}">{{ d.day.project.name }}</a>{% else %}General{% endif %}</strong>
+          · {{ d.day.day_label }}{% if d.day.status == 'worked' %} · <b>{{ d.day.pay_cents|money }}</b>{% endif %}
+        </p>
+        <p class="cal-entry-state">
+          {% if d.day.status == 'planned' %}<span class="tag cal-planned">Scheduled</span>
+          {% elif d.day.status == 'absent' %}<span class="tag tag-muted">Absent</span>
+          {% else %}<span class="tag tag-black">Worked</span>{% endif %}
+          {% if d.state == 'paid' %}<span class="tag cal-paid">Paid</span>
+          {% elif d.state == 'pending' %}<span class="tag cal-pending">Payment pending</span>{% endif %}
+        </p>
+        {% if d.state == 'pending' and d.against %}<p class="sub">Part paid: {{ d.against|money }} of {{ d.day.pay_cents|money }}</p>{% endif %}
+        {% for pay, cents in d.payments %}
+        <p class="sub">{{ cents|money }} from the <a href="/worker-payments/{{ pay.id }}/edit">payment of {{ pay.date|longdate }}</a></p>
+        {% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Nothing is scheduled for {{ w.name }} on this day.</p>
+    {% endif %}
+    <p class="hint">
+      <a href="/schedule?week={{ chosen.isoformat() }}">Open this week on the schedule</a> to plan, confirm or change the day.
+      A worked day turns to Paid when a payment is ticked against it under <a href="#payments">Pay {{ w.name }}</a>.
+    </p>
+  </div>
+  {% else %}
+  <p class="hint">Tap a date to see where {{ w.name }} was scheduled, what the day paid and whether it has been paid.</p>
+  {% endif %}
+</section>
+
 <section class="panel" id="payments">
   <div class="panel-head"><h2>Pay {{ w.name }}</h2></div>
-  {{ m.payment_form('/workers/' ~ w.id ~ '/payments', 'Record payment', w.name) }}
-  {{ m.payments_table(payments, '/worker-payments', 'What ' ~ w.name ~ ' is owed') }}
+  {% if loose %}
+  <form method="post" action="/workers/{{ w.id }}/cover-oldest" class="loose">
+    {{ m.csrf() }}
+    <p><b>{{ loose|money }}</b> already paid to {{ w.name }} is not against any day.{% if open_days %} Tick days on a new payment or on one below, or let the oldest waiting days take it.{% else %} No worked day is waiting for it, so {{ w.name }} is paid ahead by it.{% endif %}</p>
+    {% if open_days %}
+    <button class="btn btn-small"
+      data-confirm="Put {{ loose|money }} against the oldest days waiting for payment?&#10;It is money already recorded as paid to {{ w.name }}. No payment is added or changed: this only marks which days it was for."
+      data-confirm-label="Yes, mark those days">Put it against the oldest unpaid days</button>
+    {% endif %}
+  </form>
+  {% endif %}
+  {{ m.payment_form('/workers/' ~ w.id ~ '/payments', 'Record payment', w.name, days=open_days, loose=loose) }}
+  {{ m.payments_table(payments, '/worker-payments', 'What ' ~ w.name ~ ' is owed', info=pay_info) }}
 </section>
 
 <section class="panel">
@@ -28,9 +133,10 @@
   {% if days %}
   <div class="table-wrap">
     <table class="table">
-      <thead><tr><th>Date</th><th>Project</th><th>Day</th><th>Status</th><th class="num">Rate</th><th class="num">Pay</th><th></th></tr></thead>
+      <thead><tr><th>Date</th><th>Project</th><th>Day</th><th>Status</th><th class="num">Rate</th><th class="num">Pay</th><th>Payment</th><th></th></tr></thead>
       <tbody>
         {% for d in days %}
+        {% set paid = against.get(d.id, 0) %}
         <tr class="{{ 'is-muted' if d.status != 'worked' }}">
           <td><a href="/schedule?week={{ d.date.isoformat() }}">{{ d.date|dow }} {{ d.date|longdate }}</a></td>
           <td>{% if d.project %}<a href="/project/{{ d.project_id }}">{{ d.project.name }}</a>{% else %}General{% endif %}</td>
@@ -38,9 +144,15 @@
           <td><span class="tag {{ 'tag-black' if d.status == 'worked' else 'tag-muted' }}">{{ d.status|capitalize }}</span></td>
           <td class="num">{{ d.rate_cents|money }}</td>
           <td class="num">{{ d.pay_cents|money }}</td>
+          <td>
+            {% if d.status == 'worked' %}
+            {% if paid >= d.pay_cents %}<span class="tag cal-paid">Paid</span>
+            {% else %}<span class="tag cal-pending">Pending</span>{% if paid %}<span class="sub">{{ paid|money }} paid</span>{% endif %}{% endif %}
+            {% endif %}
+          </td>
           <td class="row-actions">
             {{ m.delete_form('/schedule/day/' ~ d.id, '/workers/' ~ w.id, what='day of ' ~ d.date|longdate, fields={'action': 'delete'},
-                             effect=('What ' ~ w.name ~ ' is owed goes down by ' ~ d.pay_cents|money ~ '.') if d.status == 'worked' else '') }}
+                             effect=(('What ' ~ w.name ~ ' is owed goes down by ' ~ d.pay_cents|money ~ '.') ~ ((' A payment is against this day: that ' ~ paid|money ~ ' stays recorded as paid to ' ~ w.name ~ ', and is not against any day.') if paid else '')) if d.status == 'worked' else '') }}
           </td>
         </tr>
         {% endfor %}

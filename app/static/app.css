@@ -612,6 +612,61 @@ label, legend { font-size: 14px; font-weight: 700; }
 .pay-edit-reason { display: block; }
 .field-reason { padding: 14px 16px; background: var(--grey-1); border-left: 4px solid var(--red); }
 
+/* ---------- A worker's calendar ---------- */
+/* The only colours in the app besides black, white, grey and red: three states that
+   have to be told apart at a glance across a whole month. None is told by colour
+   alone: the legend names them, each date's link says its state, and the tables
+   under the calendar spell it out. */
+
+:root {
+  --cal-planned: #dbe8f8; --cal-planned-edge: #5b8fd0;
+  --cal-pending: #ffc266; --cal-pending-edge: #c77700;
+  --cal-paid: #97d9ad; --cal-paid-edge: #2a8a4f;
+}
+
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.cal-head strong { font-size: 18px; font-weight: 800; }
+.cal-head .btn { min-width: 44px; min-height: 44px; font-size: 20px; }
+.cal { width: calc(100% + 8px); margin: 0 -4px; table-layout: fixed; border-collapse: separate; border-spacing: 4px; }
+.cal th { padding: 4px 0; font-size: 13px; font-weight: 400; color: var(--grey-3); text-align: center; }
+.cal td { padding: 0; }
+.cal td a {
+  display: flex; flex-direction: column; justify-content: space-between; min-height: 58px; padding: 6px 8px;
+  border: 1px solid var(--grey-2); background: var(--white); color: var(--black); text-decoration: none;
+}
+.cal td a:hover, .cal td a:focus-visible, .cal-chosen a { outline: 3px solid var(--black); outline-offset: -1px; }
+.cal-num { font-size: 16px; line-height: 1; font-weight: 700; }
+.cal-label { align-self: flex-end; min-height: 15px; font-size: 12px; line-height: 15px; }
+.cal-today .cal-num { text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 3px; text-underline-offset: 3px; }
+.cal td.cal-planned a, .cal-key.cal-planned, .tag.cal-planned { background: var(--cal-planned); border-color: var(--cal-planned-edge); }
+.cal td.cal-pending a, .cal-key.cal-pending, .tag.cal-pending { background: var(--cal-pending); border-color: var(--cal-pending-edge); }
+.cal td.cal-paid a, .cal-key.cal-paid, .tag.cal-paid { background: var(--cal-paid); border-color: var(--cal-paid-edge); }
+.cal td.cal-absent a, .cal-key.cal-absent { background: var(--grey-1); color: var(--grey-3); }
+.cal-absent .cal-num { text-decoration: line-through; }
+.tag.cal-planned, .tag.cal-pending, .tag.cal-paid { color: var(--black); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-top: 12px; list-style: none; font-size: 14px; }
+.cal-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.cal-key { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--grey-2); }
+.cal-detail { margin-top: 16px; padding: 16px; border: 2px solid var(--black); scroll-margin-top: 16px; }
+.cal-detail h3 { margin-bottom: 8px; font-size: 18px; font-weight: 800; }
+.cal-entries { list-style: none; }
+.cal-entries li { padding: 10px 0; border-top: 1px solid var(--grey-2); }
+.cal-entries li:last-child { border-bottom: 1px solid var(--grey-2); margin-bottom: 10px; }
+.cal-entry-state { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+
+/* The days a payment to a worker is for: a list to tick, on the payment form */
+.pay-days { flex: 1 1 100%; padding: 14px 16px; background: var(--grey-1); }
+.pay-days legend { float: left; width: 100%; padding: 0; }
+.pay-days .hint { clear: both; }
+.pay-days-list { max-height: 330px; margin-top: 8px; overflow-y: auto; list-style: none; }
+.pay-days-list .check { align-items: flex-start; min-height: 0; padding: 7px 0; }
+.pay-days-part { color: var(--grey-3); }
+.pay-days-total { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 8px; font-weight: 700; }
+.form .pay-days { margin-bottom: 20px; }
+/* Money paid to a worker that no day has been ticked against yet */
+.loose { margin: 0 0 20px; padding: 12px 16px; border-left: 6px solid var(--black); background: var(--grey-1); }
+.loose .btn { margin-top: 10px; }
+
 /* ---------- Login ---------- */
 
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--black); }
@@ -632,6 +687,9 @@ label, legend { font-size: 14px; font-weight: 700; }
   .form-row label:not(.check), .filters label:not(.check) { flex: 1 1 100%; }
   .form-row .btn, .filters .btn { flex: 1 1 auto; }
   .flash { margin-left: 16px; margin-right: 16px; }
+  .cal { width: calc(100% + 4px); margin: 0 -2px; border-spacing: 2px; }
+  .cal td a { min-height: 50px; padding: 5px 4px; }
+  .cal-label { font-size: 11px; }
 }
 
 /* ---------- Print: reports go to paper or PDF ---------- */

@@ -443,6 +443,9 @@ def _simple_body(pdf: _QuotePDF, quote, biz: dict[str, str], new_page, invoice: 
         pdf.total_line(y, "SUBTOTAL", format_cents(quote.subtotal_cents))
         # The tax worked out in dollars, with its rate beside the label.
         pdf.total_line(y + 16, "SALES TAX", format_cents(quote.tax_cents), detail=f"{quote.tax_rate_text}%")
+        if invoice:
+            # The total sits between two heavy lines: this one, and the one under it below.
+            pdf.rule(COL_PRICE - 1, TABLE_RIGHT, y + 21.5, 1.1)
         y += 32
     pdf.total_line(y, "TOTAL", format_cents(quote.total_cents))
     pdf.rule(COL_PRICE - 1, TABLE_RIGHT, y + 5.5, 1.1)

@@ -41,12 +41,19 @@
   <div class="field field-reason">
     <label for="reason">Why is it being changed?</label>
     <input id="reason" name="reason" value="{{ f.reason }}" maxlength="300" placeholder="Typed the wrong amount">
-    <p class="hint">Needed when the amount, date or how it was paid changes. The reason is shown under the payment from then on, with the old and new figures.</p>
+    <p class="hint">Needed when the amount, date or how it was paid changes. The reason is shown under the payment from then on, with the old and new figures.{% if days is not none %} Changing only the days below needs no reason: no money changes.{% endif %}</p>
   </div>
+
+  {% if days is not none %}
+  {# A payment to a worker: the days it is for. What is ticked when this is saved is
+     what the payment is against, so unticking a day puts it back to payment pending. #}
+  <input type="hidden" name="days_shown" value="1">
+  {{ m.pay_days(days, who, loose) }}
+  {% endif %}
 
   <div class="form-actions">
     <button class="btn btn-primary"
-      data-confirm="Change this payment {{ subject }}?&#10;Was: {{ pay.amount_cents|money }} on {{ pay.date|longdate }}&#10;Now: {amount} on {date}&#10;Reason: {reason}"
+      data-confirm="Change this payment {{ subject }}?&#10;Was: {{ pay.amount_cents|money }} on {{ pay.date|longdate }}&#10;Now: {amount} on {date}{% if days %}&#10;Days ticked: {days_ticked}{% endif %}&#10;Reason: {reason}"
       data-confirm-label="Yes, change it">Save change</button>
     <a class="btn" href="{{ back }}">Cancel</a>
   </div>

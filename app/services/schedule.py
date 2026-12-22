@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Project, WorkDay, Worker
 from ..money import day_pay
+from . import paydays
 
 
 class ScheduleError(Exception):
@@ -58,6 +59,9 @@ def set_day(db: Session, entry: WorkDay, status: str, half_days: int) -> None:
     entry.rate_cents = rate
     entry.pay_cents = pay
     db.flush()
+    # A day that was marked paid and is no longer a worked day, or pays less than it
+    # did, lets go of the money against it. The money stays paid to the worker.
+    paydays.after_day_change(db, entry)
 
 
 def copy_week(db: Session, from_monday: date, to_monday: date) -> int:

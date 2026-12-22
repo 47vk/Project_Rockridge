@@ -79,7 +79,7 @@ The app answers three questions: what has each project cost, who is working wher
 | Project | Four tabs. **Overview**: the six totals, houses, spending by category, labour by worker. **Finance**: received against the agreed price, a form to add a client payment with a note, every payment with its note and the running total, and how the project stands. For a multiple-house project the Finance tab is instead a table with one row per house, described below. **Expenses** and **Labour**: the full lists |
 | Add / edit expense | Date, project, house (optional, multiple-house projects only), category, supplier, amount, paid now or on account, payment method, note, optional receipt photo. Warns before saving a likely duplicate. Quick-add form on phone |
 | Schedule | Weekly calendar with a row per worker and a column per day. Assign a worker to a project, copy last week, and confirm each day as full day, half day or absent |
-| Workers | Each worker's day rate and balance owed. A worker's page lists days worked, pay earned and payments made; record a payment |
+| Workers | Each worker's day rate and balance owed. A worker's page has a month calendar showing which days were scheduled, which were worked and are waiting for payment, and which have been paid; under it, record a payment and tick the days it is for, then the lists of payments and days |
 | Suppliers | Each supplier's balance owed. A supplier's page lists purchases on account and payments made; record a payment |
 | Reports | Profit by project; expenses by category, project or date range; labour by worker or project; payments in and out; CSV export; every report prints to PDF |
 | Quotes | List of quotes. A new quote is built by ticking categories, typing quantities and prices, and saving. Opening a saved quote shows it as it prints, with Download PDF beside it |
@@ -115,6 +115,7 @@ A quote is built from templates, added up automatically, and produced as a PDF i
 An invoice is written, added up, viewed and downloaded exactly as a quote is: the same form, the same categories and items, the same two layouts, the same address suggestions and the same PDF code. It follows the business's own invoice, which is the fence quote's single-table layout with these differences.
 
 - **Heading.** It is headed "INVOICE #" with its number, then the date, then the business's HST/GST number in bold.
+- **The total sits between two heavy lines**: one under the sales tax and one under the total, of the same weight.
 - **No comments page.** A quote's comments (how long it is valid, the deposit) do not belong on an invoice.
 - **A note under the total**, in small italic type, in the place where the business's sample invoice carried a line saying payment had been received. That line is not used. The note is optional and is for things like how to pay or when payment is due. An invoice with no note prints nothing there.
 - **HST is ticked to start with**, because an invoice from a registered business charges it. It can be unticked. Without HST the invoice shows the total alone: no tax line, and no "Excludes HST" note, which on a quote means tax is still to come.
@@ -169,6 +170,42 @@ A finished project is marked done: it leaves the pickers and the Home cards but 
 
 Workers do not log in. Days are recorded by the owner.
 
+### A worker's calendar: scheduled, worked and paid days
+
+Each worker's page opens with a month calendar. Every date is one of four things, by colour, with a legend under it:
+
+| Colour | Meaning | Where it comes from |
+| --- | --- | --- |
+| Blue | Scheduled | A day planned on the Schedule and not yet confirmed |
+| Amber | Payment pending | A day confirmed as worked that has not been paid in full |
+| Green | Paid | A worked day a payment has been ticked against, in full |
+| Grey | Absent | A day marked absent |
+
+A date shows "Full" or "Half". The arrows move a month at a time. Tapping a date lists what was on it: the project, full or half day, the pay, whether it is paid, and which payment paid it. A line under the calendar gives the month's days worked, pay earned, how much of it is paid and how much is pending. These are the only colours in the app besides black, white, grey and red; none is told by colour alone, because the legend, each date's link and the lists below say it in words.
+
+Nothing is marked on the calendar itself. The owner does three things by hand, as before, and the colours follow: plans days and confirms them on the Schedule, and records payments on the worker's page.
+
+**How a day becomes paid.** When the owner records a payment to a worker, the form lists that worker's worked days still waiting for payment, each with what it still needs. The owner ticks the days the payment is for. The page adds up what is ticked and fills in the amount, which can be overtyped. The days ticked can be changed later on the payment's Change page, without a reason, since no money changes.
+
+**One rule keeps this safe: a day is paid only because money from a recorded payment has been put against it.** There is no separate "paid" tick that could say Paid while the balance says owed. What a worker has earned, has been paid and is owed is worked out exactly as before, from the days and the payments. Ticking days only says which days the money is for, so it cannot change a balance. The two always agree:
+
+> balance owed = pay of worked days not yet covered − money paid that is not against any day
+
+| Case | What happens |
+| --- | --- |
+| The payment equals the days ticked | Those days are paid |
+| The payment is more than the days ticked | The days are paid; the rest is "not against any day" (the worker is paid ahead by it, or it is used later) |
+| The payment is less than the days ticked | Days are filled oldest first. Money paid earlier and not against a day (an advance) is used as well. If it still falls short, the last day is part paid and stays pending, showing how much of it is paid |
+| A payment with no days ticked | Recorded as before. Nothing is marked paid, and the page says so |
+| A payment is voided or deleted | Its days go back to payment pending. The alert says which days first |
+| A payment's amount is reduced | It comes off its latest days first |
+| A paid day is put back to planned, marked absent or deleted | It lets go of the money. The money stays recorded as paid to the worker, not against a day. The alert says so first |
+| A paid full day is cut to a half day | It keeps what a half day pays; the rest is not against a day |
+
+**Payments made before this existed** have no days ticked, so their days show as pending although the balance is right. The worker's page says how much paid money is not against any day and offers one button, "Put it against the oldest unpaid days", which fills the oldest waiting days first. It adds and changes no payment. The owner can instead open a payment and tick its days.
+
+Hours are not recorded: pay is by full or half day at the day rate.
+
 ### Payments and balances
 
 Three running balances show who is owed money at any moment.
@@ -184,6 +221,7 @@ Three running balances show who is owed money at any moment.
 - A saved payment can be changed, whether it came from a client or went to a worker or a supplier. Changing its note needs nothing more. Changing its amount, date or method needs a reason, and that reason is shown under the payment from then on, with the old and new figures and the time of the change. Every change is kept; none can be edited or removed.
 - Before anything that sets or changes an amount is saved, the app asks "are you sure?" and shows the figure about to be saved. This covers adding, changing and voiding payments and expenses, the agreed price, a worker's day rate, and confirming a work day (which sets pay). The dialog opens with Cancel selected, so a stray click or Enter saves nothing.
 - Paying a worker more than is owed leaves a negative balance, which is carried against later work. That covers an advance without a separate feature.
+- A payment to a worker can be ticked against the days it is for, which is what shows a day as paid on the worker's calendar (see above). This never changes the balance.
 - Supplier payments reduce the supplier's overall balance and are not matched to individual purchases. A supplier's page can be filtered by date to check against their monthly statement.
 - Materials returned to a supplier are entered as an expense with a negative amount, marked as a return. It lowers the project's cost and, if the purchase was on account, the supplier's balance.
 - In a multiple-house project each house has its own customer balance: that house's agreed price minus what its customer has paid. Every other project has one balance.
@@ -239,6 +277,7 @@ All money is stored as whole cents in integer columns, never as floating point, 
 | workers | id, name, phone, day\_rate\_cents, active | |
 | work\_days | id, worker\_id, project\_id, date, status (planned/worked/absent), half\_days (1 or 2), rate\_cents, pay\_cents, note | rate\_cents and pay\_cents are stored when the day is confirmed. No project means general labour |
 | worker\_payments | id, worker\_id, date, amount\_cents, method, note, voided\_at, void\_reason | |
+| worker\_payment\_days | id, payment\_id, work\_day\_id, amount\_cents | Money from one payment put against one worked day: what makes a day "paid" on the calendar. One row per payment and day; a day can be covered by more than one payment. It counts in no total, and goes with its payment or its day when either is deleted |
 | receipts | id, sha256, mime, size, stored\_path, uploaded\_at | Files on disk under /var/lib/ridge/receipts; JPEG, PNG, HEIC and PDF only |
 | audit\_log | id, at, action, entity, entity\_id, before\_json, after\_json, device, ip, summary, reason, part\_of | Append-only record of every change. For a delete, summary says in words what the entry was, reason why it went, and part\_of what it was deleted along with; the History page reads these |
 | settings | key, value | Business name, session timeouts, what prints on a quote (company name, contact details, closing words, usual comments, next quote number) and what only an invoice has (invoice\_hst\_number, invoice\_next\_number, invoice\_note) |

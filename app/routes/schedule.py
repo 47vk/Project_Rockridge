@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session, joinedload
 from ..auth import current_session
 from ..db import get_db
 from ..models import Project, WorkDay, Worker
-from ..services import deleting
+from ..money import format_cents
+from ..services import deleting, paydays
 from ..services.audit import audit, snapshot
 from ..services.schedule import ScheduleError, confirm_planned, copy_week, plan_day, set_day
 from ..util import monday_of, parse_date, to_int
@@ -83,6 +84,8 @@ def week_view(request: Request, db: Session = Depends(get_db)):
         projects=projects,
         cells=cells,
         used=used,
+        # Days with a payment against them: undoing one says what happens to that money.
+        paid_ids=paydays.with_money(db, [e.id for e in entries if e.status == "worked"]),
         week_pay=sum(e.pay_cents for e in entries if e.status == "worked"),
         week_days=sum(e.half_days for e in entries if e.status == "worked") / 2,
         to_confirm=sum(1 for e in entries if e.status == "planned" and e.date <= day),
@@ -168,9 +171,16 @@ def change_day(
                 "A confirmed day is pay owed, so deleting it needs a reason. Delete it from the worker's page.",
                 "error",
             )
-        deleting.delete_entry(db, request, entry, reason)
+        # Money a payment put against the day is let go with it. It stays paid to the worker.
+        paid = paydays.against_day(db, entry.id) if confirmed else 0
+        deleting.delete_entry(
+            db, request, entry, reason, also=f"was marked paid ({format_cents(paid)})" if paid else ""
+        )
         db.commit()
-        return redirect(request, back, "Confirmed day deleted. It is listed in the history." if confirmed else None)
+        message = "Confirmed day deleted. It is listed in the history." if confirmed else None
+        if paid:
+            message += f" The {format_cents(paid)} that paid it stays recorded as paid, and is not against any day now."
+        return redirect(request, back, message)
 
     try:
         if action in ("full", "half"):

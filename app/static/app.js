@@ -187,6 +187,55 @@
     if (event.target.closest && event.target.closest("[data-print]")) window.print();
   });
 
+  // ---------- 3b. A payment to a worker: add up the days ticked ----------
+  // The owner ticks the days a payment is for. This shows how many are ticked and what
+  // they come to, puts that in the alert before saving, and fills in the amount for
+  // them while the amount box is still empty or still holds what was filled in here.
+  // The server decides what is against which day; this only saves adding up by hand.
+
+  function plainMoney(cents) {
+    return (cents / 100).toFixed(2);
+  }
+
+  function syncPayDays(box) {
+    var ticks = box.querySelectorAll('input[type="checkbox"]');
+    var count = 0;
+    var cents = 0;
+    Array.prototype.forEach.call(ticks, function (tick) {
+      if (!tick.checked) return;
+      count += 1;
+      cents += Number(tick.getAttribute("data-cents")) || 0;
+    });
+    var text = count
+      ? count + " day" + (count === 1 ? "" : "s") + " ticked, " + asMoney(plainMoney(cents))
+      : "No days ticked";
+    var out = box.querySelector("[data-pay-days-total]");
+    if (out) out.textContent = text;
+    var field = box.querySelector("[data-pay-days-field]");
+    if (field) field.value = count ? count + " day" + (count === 1 ? "" : "s") + ", " + asMoney(plainMoney(cents)) : "none";
+    var amount = box.form && box.form.elements.namedItem("amount");
+    if (amount && (amount.value === "" || amount.getAttribute("data-filled") === amount.value)) {
+      amount.value = count ? plainMoney(cents) : "";
+      amount.setAttribute("data-filled", amount.value);
+    }
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-pay-days]"), function (box) {
+    box.addEventListener("change", function () { syncPayDays(box); });
+    box.addEventListener("click", function (event) {
+      if (!event.target.closest("[data-pay-days-all]")) return;
+      var ticks = box.querySelectorAll('input[type="checkbox"]');
+      var all = Array.prototype.every.call(ticks, function (tick) { return tick.checked; });
+      Array.prototype.forEach.call(ticks, function (tick) { tick.checked = !all; });
+      syncPayDays(box);
+    });
+    // On the change page the amount is the saved one: never overwrite it on load.
+    var amount = box.form && box.form.elements.namedItem("amount");
+    var keep = amount ? amount.value : "";
+    syncPayDays(box);
+    if (amount && keep !== "") { amount.value = keep; amount.removeAttribute("data-filled"); }
+  });
+
   // ---------- 4. Quote form: show the ticked sections and add everything up ----------
   // The server works the totals out again when the quote is saved; this is so the
   // owner sees them while typing. An invoice is written on the same form.

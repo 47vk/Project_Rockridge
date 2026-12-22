@@ -68,6 +68,8 @@
                    Planning a day still ahead involves no money and saves at once. #}
                 {% set rate = e.rate_cents if e.rate_cents is not none else w.day_rate_cents %}
                 {% set who = w.name ~ ', ' ~ d|dow ~ ' ' ~ d|shortdate ~ ', ' ~ (e.project.name if e.project else 'General') %}
+                {# A day a payment was ticked against: changing it says what happens to that money. #}
+                {% set paid_note = ("\nA payment is against this day. Money the day no longer needs stays recorded as paid to " ~ w.name ~ ", and is not against any day.") if e.id in paid_ids else '' %}
                 {% if d > today %}
                 <button name="action" value="full" class="{{ 'on' if on_full }}" title="Plan a full day">Full</button>
                 <button name="action" value="half" class="{{ 'on' if on_half }}" title="Plan a half day">Half</button>
@@ -75,13 +77,13 @@
                 <button name="action" value="full" class="{{ 'on' if on_full }}" title="Worked a full day"
                   data-confirm="Confirm a full day worked?&#10;{{ who }}&#10;Pay: {{ rate|money }}" data-confirm-label="Yes, full day">Full</button>
                 <button name="action" value="half" class="{{ 'on' if on_half }}" title="Worked a half day"
-                  data-confirm="Confirm a half day worked?&#10;{{ who }}&#10;Pay: {{ ((rate + 1) // 2)|money }}" data-confirm-label="Yes, half day">Half</button>
+                  data-confirm="Confirm a half day worked?&#10;{{ who }}&#10;Pay: {{ ((rate + 1) // 2)|money }}{{ paid_note if e.half_days == 2 }}" data-confirm-label="Yes, half day">Half</button>
                 <button name="action" value="absent" class="{{ 'on' if e.status == 'absent' }}" title="Did not work"
-                  data-confirm="Mark as absent?&#10;{{ who }}&#10;No pay for this day." data-confirm-label="Yes, absent">Abs</button>
+                  data-confirm="Mark as absent?&#10;{{ who }}&#10;No pay for this day.{{ paid_note }}" data-confirm-label="Yes, absent">Abs</button>
                 {% endif %}
                 {% if e.status == 'worked' or e.status == 'absent' %}
                 <button name="action" value="undo" title="Back to planned"
-                  data-confirm="Put this day back to planned?&#10;{{ who }}&#10;Its pay is removed until the day is confirmed again." data-confirm-label="Yes, undo">Undo</button>
+                  data-confirm="Put this day back to planned?&#10;{{ who }}&#10;Its pay is removed until the day is confirmed again.{{ paid_note }}" data-confirm-label="Yes, undo">Undo</button>
                 {% endif %}
                 {% if e.status != 'worked' %}
                 <button name="action" value="remove" title="Remove from schedule" aria-label="Remove">×</button>

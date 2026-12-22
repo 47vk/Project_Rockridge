@@ -11,7 +11,7 @@
 
 {# A link that opens a one-line form asking why the entry is being voided.
    `what` names the entry in the confirmation, e.g. 'payment of $4,000.00'. #}
-{% macro void_form(action, next='', what='entry') %}
+{% macro void_form(action, next='', what='entry', effect='') %}
 <details class="inline">
   <summary>Void</summary>
   <form method="post" action="{{ action }}">
@@ -19,7 +19,7 @@
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <input name="reason" placeholder="Reason" required maxlength="300" aria-label="Reason for voiding">
     <button class="btn btn-small btn-primary"
-      data-confirm="Void this {{ what }}?&#10;It stays on record but no longer counts in any total.&#10;Reason: {reason}"
+      data-confirm="Void this {{ what }}?&#10;It stays on record but no longer counts in any total.{{ effect }}&#10;Reason: {reason}"
       data-confirm-label="Yes, void it">Void</button>
   </form>
 </details>
@@ -95,8 +95,39 @@
 {% endfor %}
 {% endmacro %}
 
-{# Payment to a worker or supplier, on one line. `who` names them in the confirmation. #}
-{% macro payment_form(action, button, who='') %}
+{# The days a payment to a worker can be ticked against: each is a worked day not yet
+   paid in full, with what it still needs. Ticked days show as Paid on the worker's
+   calendar. `loose` is money already paid to the worker that is not against any day. #}
+{% macro pay_days(days, who, loose=0) %}
+<fieldset class="pay-days" data-pay-days>
+  <legend>Days this payment is for</legend>
+  {% if days %}
+  <p class="hint">Tick the days being paid: they turn to Paid on the calendar. Leave them all unticked for an advance.{% if loose %} {{ loose|money }} already paid to {{ who }} is not against any day: if this payment does not cover the days ticked, that money is used as well.{% endif %}</p>
+  <ul class="pay-days-list">
+    {% for o in days %}
+    <li>
+      <label class="check">
+        <input type="checkbox" name="day_{{ o.day.id }}" value="1" data-cents="{{ o.left }}" {{ 'checked' if o.ticked }}>
+        <span>{{ o.day.date|dow }} {{ o.day.date|longdate }} · {{ o.day.project.name if o.day.project else 'General' }} · {{ o.day.day_label }} · <b>{{ o.left|money }}</b>{% if o.others %} <span class="pay-days-part">({{ o.others|money }} of its {{ o.day.pay_cents|money }} already paid)</span>{% endif %}</span>
+      </label>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="pay-days-total">
+    <button type="button" class="btn btn-small js-only" data-pay-days-all>Tick all</button>
+    <span data-pay-days-total aria-live="polite"></span>
+  </p>
+  {# Filled in by app.js, for the alert before saving: "3 days, $720.00". #}
+  <input type="hidden" name="days_ticked" value="" data-pay-days-field>
+  {% else %}
+  <p class="hint">No worked day is waiting for payment. A payment recorded now is not against any day: {{ who }} is paid ahead by it.</p>
+  {% endif %}
+</fieldset>
+{% endmacro %}
+
+{# Payment to a worker or supplier, on one line. `who` names them in the confirmation.
+   For a worker, `days` lists the days the payment can be ticked against. #}
+{% macro payment_form(action, button, who='', days=none, loose=0) %}
 <form method="post" action="{{ action }}" class="form-row">
   {{ csrf() }}
   <input type="hidden" name="form_token" value="{{ new_form_token() }}">
@@ -109,14 +140,17 @@
     </select>
   </label>
   <label class="grow">Note <input name="note" maxlength="500"></label>
+  {% if days is not none %}{{ pay_days(days, who, loose) }}{% endif %}
   <button class="btn btn-primary"
-    data-confirm="Record this payment{{ ' to ' ~ who if who }}?&#10;Amount: {amount}&#10;Date: {date}"
+    data-confirm="Record this payment{{ ' to ' ~ who if who }}?&#10;Amount: {amount}&#10;Date: {date}{% if days %}&#10;Days ticked: {days_ticked}{% endif %}"
     data-confirm-label="Yes, record it">{{ button }}</button>
 </form>
 {% endmacro %}
 
-{# `owed` names the balance a payment counts against, e.g. 'What Sam Ortiz is owed'. #}
-{% macro payments_table(payments, void_prefix, owed='') %}
+{# `owed` names the balance a payment counts against, e.g. 'What Sam Ortiz is owed'.
+   For payments to a worker, `info` gives under each one the days it is for and what of
+   it is not against any day. #}
+{% macro payments_table(payments, void_prefix, owed='', info=none) %}
 {% if payments %}
 <div class="table-wrap">
   <table class="table">
@@ -129,15 +163,21 @@
         <td>{{ METHOD_LABELS.get(pay.method, '') }}</td>
         <td>
           {{ pay.note }}{% if pay.voided_at %} <span class="tag">Void</span> {{ pay.void_reason }}{% endif %}
+          {% set about = info.get(pay.id) if info is not none else none %}
+          {% if about and not pay.voided_at %}
+          <span class="sub">{% if about.days %}For {{ about.days }}{% endif %}{% if about.left > 0 %}{{ ' · ' if about.days }}{{ about.left|money }} not against any day{% endif %}</span>
+          {% endif %}
           {{ edit_history(pay) }}
         </td>
         <td class="row-actions">
+          {# What goes with a payment that days were ticked against: they wait for payment again. #}
+          {% set frees = (' The days it paid (' ~ about.days ~ ') go back to payment pending.') if about and about.days and not pay.voided_at else '' %}
           {% if not pay.voided_at %}
-          <a href="{{ void_prefix }}/{{ pay.id }}/edit">Change</a>
-          {{ void_form(void_prefix ~ '/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money) }}
+          <a href="{{ void_prefix }}/{{ pay.id }}/edit">{{ 'Change, or change its days' if info is not none else 'Change' }}</a>
+          {{ void_form(void_prefix ~ '/' ~ pay.id ~ '/void', what='payment of ' ~ pay.amount_cents|money, effect=frees) }}
           {% endif %}
           {{ delete_form(void_prefix ~ '/' ~ pay.id ~ '/delete', what='payment of ' ~ pay.amount_cents|money,
-                         effect=(owed ~ ' goes up by ' ~ pay.amount_cents|money ~ '.') if owed and not pay.voided_at else '') }}
+                         effect=((owed ~ ' goes up by ' ~ pay.amount_cents|money ~ '.') if owed and not pay.voided_at else '') ~ frees) }}
         </td>
       </tr>
       {% endfor %}

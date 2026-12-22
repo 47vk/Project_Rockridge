@@ -55,7 +55,7 @@ python -m pytest tests
 ## What is built
 
 - Login with a password, server-side sessions, CSRF protection, lockout after five failures
-- Home: Fences and Other projects cards, client payments added up across all projects with a bar per project, what is owed to workers and suppliers, today's crew
+- Home: Fences and Other projects cards, client payments added up across all projects with a bar per project, cash in hand and the Digital balance, what is owed to workers and suppliers, today's crew
 - Fence projects as a single house or multiple houses; other projects
 - Each project has four tabs: Overview, Finance, Expenses, Labour
 - Finance tab: add a client payment with a note, see every payment with its note and the running total, change the agreed price
@@ -83,9 +83,14 @@ python -m pytest tests
 - A month calendar on each worker's page: scheduled days (blue), worked days waiting for payment (amber) and paid days (green), with the month's totals; tapping a date lists the project, the pay and the payment that paid it
 - Paid days are ticked by the owner when recording a payment to a worker, and can be changed on the payment later. A day is paid only because a recorded payment's money is against it, so the calendar always agrees with the balance owed; voiding or deleting a payment puts its days back to pending
 - The line under the sales tax on an invoice, above the total
+- Banking: two cards, Cash and Digital, and what is owed on the credit card. Every payment and expense paid at once is counted there by itself, by how it was paid; nothing is copied, so changing, voiding or deleting an entry changes Banking too
+- "How it was paid" is required on every payment and every expense paid at once, with direct deposit, debit card and credit card added. A credit card purchase is owed on the card; paying the card's bill is what takes the money out of Digital
+- Each Banking page: the balance, money in and out by month, where it went, every transaction with the balance after it, a period filter and a spreadsheet download
+- Deposits, withdrawals and money moved between Cash and Digital are added by hand on the Banking pages, with the same change, void and delete rules as other money entries
+- Banking counts from a start date set in Settings and starts at zero that day. A cash payment for more than the cash in hand is saved and the page warns; older entries that do not say how they were paid are listed to be sorted
 - Suppliers with purchases on account, payments and balance
 - Reports for any period, CSV exports, print styles
-- Settings: business name, expense categories, password, active sessions
+- Settings: business name, the day Banking counts from, expense categories, password, active sessions
 - Download full backup from Settings: one zip, protected with a backup password (AES-256), holding the database, uploaded files and spreadsheets of every expense, work day and payment
 - Delete, beside Void: an expense, payment or confirmed work day with a reason, the alert saying what it changes
 - Deleting a project, house, worker or supplier never removes money that involves someone else: a project's expenses and confirmed work days are kept and moved to General, a house's payments wait to be given to another house, and a project with client payments, or a worker or supplier with money entries, cannot be deleted until those are dealt with. A page shows what would happen first, and the name is typed to confirm

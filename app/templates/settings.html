@@ -25,6 +25,21 @@
   </div>
 </section>
 
+<section class="panel" id="banking">
+  <div class="panel-head">
+    <h2>Banking</h2>
+    <a href="/banking">Open Banking</a>
+  </div>
+  <form method="post" action="/settings/banking" class="form-row">
+    {{ m.csrf() }}
+    <label>Count from <input type="date" name="start" value="{{ banking_start.isoformat() if banking_start }}" max="{{ today.isoformat() }}" required></label>
+    <button class="btn"
+      data-confirm="Count Banking from {start}?&#10;Cash and Digital start at zero on that day. Payments and expenses dated before it stay where they are in the rest of the system, and are not counted in Banking."
+      data-confirm-label="Yes, count from then">Save</button>
+  </form>
+  <p class="hint">Cash and Digital start at zero on this day and count every payment and expense dated from it on. It was set to the day Banking was first switched on. Move it earlier to count older entries too, or later to start again from zero; nothing is deleted either way.</p>
+</section>
+
 <section class="panel" id="categories">
   <div class="panel-head"><h2>Expense categories</h2></div>
   <ul class="rows">

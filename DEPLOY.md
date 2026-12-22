@@ -246,6 +246,10 @@ The next quote number and the next invoice number are part of the set-up, so the
 where testing left them. Before the first real invoice, the owner puts the number their
 real series continues from under Settings > Quotes and invoices > Invoice details.
 
+The day Banking counts from is part of the set-up too. With the test entries cleared,
+Cash and Digital are both at zero whatever that day is. To be tidy, set it to the first
+day of real use under Settings > Banking.
+
 **2. Create the owner's login.**
 
 ```powershell

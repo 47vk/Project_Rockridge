@@ -42,9 +42,9 @@
       </div>
       <div class="field">
         <label for="method">How it was paid</label>
-        <select id="method" name="method">
-          <option value="">Not set</option>
-          {% for key, label in METHODS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        <select id="method" name="method" required>
+          <option value="" disabled selected>Choose…</option>
+          {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
         </select>
       </div>
     </div>

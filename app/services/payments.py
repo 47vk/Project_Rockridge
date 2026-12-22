@@ -21,16 +21,19 @@ def edit_form_values(payment) -> dict[str, str]:
     }
 
 
-def change_payment(db: Session, payment, edit_model, f: dict[str, str]) -> str:
+def change_payment(db: Session, payment, edit_model, f: dict[str, str], offered: tuple[str, ...]) -> str:
     """Apply the change form to a saved payment.
 
     A change to the amount, date or method needs a reason, and is recorded as a row of
     `edit_model` that stays under the payment for good. Changing only the note needs
     no reason and leaves no history.
 
+    `offered` is the ways of paying this kind of payment can be given. The payment may
+    also keep the one it already has, even none: nothing is forced onto an old entry.
+
     Returns 'changed', 'note' or 'same'. Raises ValueError with a message for the user.
     """
-    day, cents, method, note = parse_payment(f)
+    day, cents, method, note = parse_payment(f, offered, current=payment.method, existing=True)
     changed = (cents, day, method) != (payment.amount_cents, payment.date, payment.method)
     reason = f.get("reason", "")[:300]
     if changed and not reason:
@@ -72,13 +75,16 @@ def edit_page(
     crumb: str,
     subject: str,
     amount_label: str,
+    offered: tuple[str, ...],
     status_code: int = 200,
     days: list[dict] | None = None,
     who: str = "",
     loose: int = 0,
+    fixed: str = "",
 ):
     """The change-payment page. `subject` reads after 'Change this payment', e.g. 'to Sam Ortiz'.
-    For a payment to a worker, `days` lists the days it can be ticked against."""
+    `offered` is what "How it was paid" lists. For a payment to a worker, `days` lists the
+    days it can be ticked against. `fixed` says what cannot be changed here, if anything."""
     return render(
         request,
         "payment_edit.html",
@@ -93,7 +99,9 @@ def edit_page(
         crumb=crumb,
         subject=subject,
         amount_label=amount_label,
+        offered=offered,
         days=days,
         who=who,
         loose=loose,
+        fixed=fixed,
     )

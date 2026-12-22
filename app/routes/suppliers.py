@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from .. import methods
 from ..auth import current_session
 from ..db import get_db
 from ..models import Expense, Supplier, SupplierPayment, SupplierPaymentEdit
 from ..money import format_cents
-from ..services import deleting
+from ..services import banking, deleting
 from ..services.audit import audit, snapshot
 from ..services.payments import RESULT_MESSAGE, change_payment, edit_form_values, edit_page
 from ..services.totals import supplier_balances
@@ -140,7 +141,7 @@ def supplier_payment_add(
     get_or_404(db, Supplier, sid)
     back = f"/suppliers/{sid}"
     try:
-        day, cents, method, note = parse_payment(f)
+        day, cents, method, note = parse_payment(f, methods.PAID_OUT)
     except ValueError as exc:
         return redirect(request, back, str(exc), "error")
     if not consume_form_token(db, f.get("form_token")):
@@ -149,7 +150,8 @@ def supplier_payment_add(
     db.add(payment)
     audit(db, request, "create", payment)
     db.commit()
-    return redirect(request, back, "Payment to supplier recorded.")
+    warning = banking.cash_warning(db) if method == "cash" else ""
+    return redirect(request, back, "Payment to supplier recorded." + warning)
 
 
 def _payment_edit_page(request: Request, payment: SupplierPayment, f: dict, errors: list[str], status_code: int = 200):
@@ -166,6 +168,7 @@ def _payment_edit_page(request: Request, payment: SupplierPayment, f: dict, erro
         crumb=supplier.name,
         subject=f"to {supplier.name}",
         amount_label="Amount paid",
+        offered=methods.PAID_OUT,
     )
 
 
@@ -190,13 +193,14 @@ def supplier_payment_edit(
         return redirect(request, back, "A voided payment cannot be changed.", "error")
     before = snapshot(payment)
     try:
-        result = change_payment(db, payment, SupplierPaymentEdit, f)
+        result = change_payment(db, payment, SupplierPaymentEdit, f, methods.PAID_OUT)
     except ValueError as exc:
         return _payment_edit_page(request, payment, f, [str(exc)], 400)
     if result != "same":
         audit(db, request, "update", payment, before=before)
         db.commit()
-    return redirect(request, back, RESULT_MESSAGE[result])
+    warning = banking.cash_warning(db) if result == "changed" and payment.method == "cash" else ""
+    return redirect(request, back, RESULT_MESSAGE[result] + warning)
 
 
 @router.post("/supplier-payments/{payment_id}/void")

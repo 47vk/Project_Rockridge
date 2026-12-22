@@ -102,7 +102,7 @@ def test_fence_multiple_houses_and_shared_expense(owner, db):
     # A cost for one house only.
     one_house = {
         "date": PAST.isoformat(), "project_id": str(project.id), "house_id": str(houses[1].id),
-        "category_id": "1", "amount": "380", "pay_status": "paid", "method": "card",
+        "category_id": "1", "amount": "380", "pay_status": "paid", "method": "debit",
     }
     assert owner.post("/expenses", one_house).status_code == 200
 
@@ -148,7 +148,7 @@ def test_house_must_belong_to_the_project(owner, db):
     # On a project without houses the house is simply ignored.
     ok = owner.post("/expenses", {
         "date": PAST.isoformat(), "project_id": str(deck.id), "house_id": str(house.id),
-        "category_id": "1", "amount": "10",
+        "category_id": "1", "amount": "10", "method": "debit",
     })
     assert ok.status_code == 200 and db.scalar(select(Expense)).house_id is None
 
@@ -156,7 +156,7 @@ def test_house_must_belong_to_the_project(owner, db):
 # ---------- expenses ----------
 
 def test_duplicate_warning_then_save_anyway(owner, db):
-    data = {"date": PAST.isoformat(), "category_id": "8", "amount": "126.48", "description": "Fuel"}
+    data = {"date": PAST.isoformat(), "category_id": "8", "amount": "126.48", "description": "Fuel", "method": "debit"}
     owner.post("/expenses", data)
     warned = owner.post("/expenses", data)
     assert "already saved" in warned.text and count(db, Expense) == 1
@@ -165,7 +165,7 @@ def test_duplicate_warning_then_save_anyway(owner, db):
 
 
 def test_retried_submit_saves_once(owner, db):
-    data = {"date": PAST.isoformat(), "category_id": "8", "amount": "50", "form_token": "same-token"}
+    data = {"date": PAST.isoformat(), "category_id": "8", "amount": "50", "form_token": "same-token", "method": "cash"}
     owner.post("/expenses", data)
     again = owner.post("/expenses", {**data, "confirm_duplicate": "1"})
     assert "already saved" in again.text and count(db, Expense) == 1
@@ -185,7 +185,7 @@ def test_on_account_needs_supplier_and_return_is_negative(owner, db):
 def test_void_keeps_the_row_and_drops_it_from_totals(owner, db):
     owner.post("/projects/other/new", {"project_name": "Deck", "price": "1000"})
     project = db.scalar(select(Project))
-    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(project.id), "category_id": "1", "amount": "300"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(project.id), "category_id": "1", "amount": "300", "method": "debit"})
     expense = db.scalar(select(Expense))
     assert project_totals(db)[project.id]["profit"] == 70000
 
@@ -198,7 +198,7 @@ def test_void_keeps_the_row_and_drops_it_from_totals(owner, db):
 
 
 def test_edit_expense(owner, db):
-    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "8", "amount": "50"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "8", "amount": "50", "method": "debit"})
     expense = db.scalar(select(Expense))
     assert owner.get(f"/expenses/{expense.id}/edit").status_code == 200
     edit_url = f"/expenses/{expense.id}"
@@ -352,7 +352,7 @@ def test_finance_tab_notes_running_total_and_home_totals(owner, db):
 
     # Two payments on the project's Finance tab, the first with a note.
     owner.post(f"/project/{deck.id}/payments", {"date": PAST.isoformat(), "amount": "4,000", "method": "cheque", "note": "Deposit, cheque 1042"})
-    page = owner.post(f"/project/{deck.id}/payments", {"date": TODAY.isoformat(), "amount": "2500"})
+    page = owner.post(f"/project/{deck.id}/payments", {"date": TODAY.isoformat(), "amount": "2500", "method": "cash"})
     assert page.url.path == f"/project/{deck.id}/finance"
     assert "Deposit, cheque 1042" in page.text and "No note" in page.text
     assert page.text.count("$6,500.00") >= 2  # the headline and the latest running total
@@ -377,7 +377,7 @@ def test_finance_tab_notes_running_total_and_home_totals(owner, db):
     assert refused.status_code == 400 and "Choose the project" in refused.text
     bad = owner.post("/payments", {"project_id": str(birch.id), "amount": "", "date": TODAY.isoformat(), "note": "keep me"})
     assert bad.status_code == 400 and "Enter an amount" in bad.text and "keep me" in bad.text
-    page = owner.post("/payments", {"project_id": str(birch.id), "amount": "1,000", "date": TODAY.isoformat(), "note": "Paid on site"})
+    page = owner.post("/payments", {"project_id": str(birch.id), "amount": "1,000", "date": TODAY.isoformat(), "note": "Paid on site", "method": "cash"})
     assert page.url.path == f"/project/{birch.id}/finance"
     assert "Paid on site" in page.text and "No agreed price has been set" in page.text
 
@@ -462,8 +462,8 @@ def test_house_by_house_finance(owner, db):
     # A payment is added on the house's own row, and counts for that house only.
     page = owner.post(f"/houses/{by_number['9'].id}/payments", {"date": PAST.isoformat(), "amount": "2,000", "method": "cheque", "note": "Deposit"})
     assert "recorded for house 9" in page.text and "Deposit" in page.text
-    owner.post(f"/houses/{by_number['9'].id}/payments", {"date": TODAY.isoformat(), "amount": "1500"})
-    owner.post(f"/houses/{by_number['12A'].id}/payments", {"date": TODAY.isoformat(), "amount": "8000", "note": "Paid in full"})
+    owner.post(f"/houses/{by_number['9'].id}/payments", {"date": TODAY.isoformat(), "amount": "1500", "method": "cash"})
+    owner.post(f"/houses/{by_number['12A'].id}/payments", {"date": TODAY.isoformat(), "amount": "8000", "note": "Paid in full", "method": "etransfer"})
     assert "Enter an amount" in owner.post(f"/houses/{by_number['10'].id}/payments", {"date": TODAY.isoformat()}).text
     rows = {r["house"].house_number: r for r in house_finance(db, grove)["rows"]}
     assert (rows["9"]["received"], rows["9"]["pending"], rows["9"]["paid_count"]) == (350000, 500000, 2)
@@ -475,7 +475,7 @@ def test_house_by_house_finance(owner, db):
 
     # A payment must name a house of this project, wherever it is entered.
     assert "Add the payment on the house it is for" in owner.post(f"/project/{grove.id}/payments", {"date": TODAY.isoformat(), "amount": "50"}).text
-    base = {"project_id": str(grove.id), "amount": "500", "date": TODAY.isoformat()}
+    base = {"project_id": str(grove.id), "amount": "500", "date": TODAY.isoformat(), "method": "etransfer"}
     for bad in ({}, {"house_id": str(stranger.id)}):
         refused = owner.post("/payments", {**base, **bad})
         assert refused.status_code == 400 and "Choose the house this payment is for" in refused.text
@@ -484,8 +484,8 @@ def test_house_by_house_finance(owner, db):
     assert house_finance(db, grove)["rows"][1]["received"] == 50000
 
     # Costs: a house's own expenses stay with it; everything else is split to the cent.
-    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(grove.id), "category_id": "1", "amount": "100.00"})
-    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(grove.id), "house_id": str(by_number["10"].id), "category_id": "2", "amount": "40"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(grove.id), "category_id": "1", "amount": "100.00", "method": "debit"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(grove.id), "house_id": str(by_number["10"].id), "category_id": "2", "amount": "40", "method": "debit"})
     worker = _worker(owner, db, rate="200")
     owner.post("/schedule/cell", {"worker_id": str(worker.id), "date": PAST.isoformat(), "project_id": str(grove.id)})
     owner.post(f"/schedule/day/{db.scalar(select(WorkDay.id))}", {"action": "full"})
@@ -495,7 +495,7 @@ def test_house_by_house_finance(owner, db):
     assert sum(r["cost"] for r in rows) == project_totals(db)[grove.id]["cost"] == 34000
     assert rows[0]["profit"] == 850000 - 10000
     # An amount that does not divide evenly still adds up exactly.
-    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(grove.id), "category_id": "1", "amount": "0.02"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "project_id": str(grove.id), "category_id": "1", "amount": "0.02", "method": "debit"})
     rows = house_finance(db, grove)["rows"]
     assert [r["shared_cost"] for r in rows] == [10001, 10001, 10000]
     assert sum(r["cost"] for r in rows) == project_totals(db)[grove.id]["cost"]
@@ -752,11 +752,11 @@ def test_logout_everywhere(owner):
 # ---------- the database protects itself ----------
 
 def test_database_refuses_what_the_app_should_never_do(owner, db):
-    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "8", "amount": "50"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "8", "amount": "50", "method": "debit"})
     worker = _worker(owner, db)
     owner.post("/schedule/cell", {"worker_id": str(worker.id), "date": PAST.isoformat(), "project_id": "general"})
     owner.post(f"/schedule/day/{db.scalar(select(WorkDay.id))}", {"action": "full"})
-    owner.post(f"/workers/{worker.id}/payments", {"date": TODAY.isoformat(), "amount": "10"})
+    owner.post(f"/workers/{worker.id}/payments", {"date": TODAY.isoformat(), "amount": "10", "method": "cash"})
     assert count(db, WorkerPayment) == 1
     for statement in (
         "DELETE FROM expenses",

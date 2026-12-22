@@ -77,6 +77,17 @@
 </section>
 
 <section class="panel">
+  <div class="panel-head">
+    <h2>Banking</h2>
+    <a href="/banking">Open Banking</a>
+  </div>
+  <div class="stats stats-2">
+    {{ m.stat('Cash in hand', bank.cash, alert=bank.cash < 0, href='/banking/cash') }}
+    {{ m.stat('Digital', bank.digital, href='/banking/digital') }}
+  </div>
+</section>
+
+<section class="panel">
   <div class="panel-head"><h2>What you owe</h2></div>
   <div class="stats stats-2">
     {{ m.stat('To workers', owed_workers, href='/workers') }}

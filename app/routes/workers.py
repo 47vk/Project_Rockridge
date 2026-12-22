@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from .. import methods
 from ..auth import current_session
 from ..db import get_db
 from ..models import WorkDay, Worker, WorkerPayment, WorkerPaymentEdit
 from ..money import format_cents, parse_cents
-from ..services import deleting, paydays
+from ..services import banking, deleting, paydays
 from ..services.audit import audit, snapshot
 from ..services.payments import RESULT_MESSAGE, change_payment, edit_form_values, edit_page
 from ..services.totals import worker_balances
@@ -156,7 +157,7 @@ def worker_payment_add(
     get_or_404(db, Worker, wid)
     back = f"/workers/{wid}"
     try:
-        day, cents, method, note = parse_payment(f)
+        day, cents, method, note = parse_payment(f, methods.TO_WORKER)
     except ValueError as exc:
         return redirect(request, back, str(exc), "error")
     if not consume_form_token(db, f.get("form_token")):
@@ -174,7 +175,8 @@ def worker_payment_add(
         more = "No days were ticked, so no day is marked paid by it."
     else:
         more = ""
-    return redirect(request, back + "#payments", f"Payment to worker recorded. {more}".strip())
+    warning = banking.cash_warning(db) if method == "cash" else ""
+    return redirect(request, back + "#payments", f"Payment to worker recorded. {more}".strip() + warning)
 
 
 @router.post("/workers/{wid}/cover-oldest")
@@ -212,6 +214,7 @@ def _payment_edit_page(
         crumb=worker.name,
         subject=f"to {worker.name}",
         amount_label="Amount paid",
+        offered=methods.TO_WORKER,
         days=days,
         who=worker.name,
         loose=sum(left for _p, left in paydays.loose(db, worker.id, skip_id=payment.id)),
@@ -239,7 +242,7 @@ def worker_payment_edit(
     before = snapshot(payment)
     days_before = [(day.id, cents) for day, cents in paydays.days_of(db, payment)]
     try:
-        result = change_payment(db, payment, WorkerPaymentEdit, f)
+        result = change_payment(db, payment, WorkerPaymentEdit, f, methods.TO_WORKER)
     except ValueError as exc:
         db.rollback()
         return _payment_edit_page(request, db, payment, f, [str(exc)], 400)
@@ -258,7 +261,8 @@ def worker_payment_edit(
     audit(db, request, "update", payment, before=before)
     db.commit()
     first = RESULT_MESSAGE[result] if result != "same" else "The days this payment is for were changed."
-    return redirect(request, back + "#payments", f"{first} {more if days_changed else ''}".strip())
+    warning = banking.cash_warning(db) if result == "changed" and payment.method == "cash" else ""
+    return redirect(request, back + "#payments", f"{first} {more if days_changed else ''}".strip() + warning)
 
 
 @router.post("/worker-payments/{payment_id}/void")

@@ -96,7 +96,7 @@
     <legend>How was it paid?</legend>
     <label class="choice-card">
       <input type="radio" name="pay_status" value="paid" id="ps-paid" {{ 'checked' if f.pay_status != 'on_account' }}>
-      <span><strong>Paid now</strong><small>Cash, card, e-transfer or cheque.</small></span>
+      <span><strong>Paid now</strong><small>Cash, e-transfer, cheque, direct deposit or a card.</small></span>
     </label>
     <label class="choice-card">
       <input type="radio" name="pay_status" value="on_account" id="ps-account" {{ 'checked' if f.pay_status == 'on_account' }}>
@@ -106,13 +106,17 @@
 
   <div class="form-grid">
     <div class="field only-paid">
-      <label for="method">Payment method</label>
+      <label for="method">How it was paid</label>
+      {# Needed for anything paid now: it says whether the money left Cash or Digital, or
+         went on the credit card. A saved expense may keep what it already has. #}
+      {% set was_paid = expense is not none and expense.pay_status == 'paid' %}
       <select id="method" name="method">
-        <option value="">Not set</option>
-        {% for key, label in METHODS %}
-        <option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>
+        {% if not was_paid %}<option value="" disabled {{ 'selected' if not f.method }}>Choose…</option>{% endif %}
+        {% for key, label in method_choices(PAID_OUT, expense.method if was_paid else none, was_paid) %}
+        <option value="{{ key }}" {{ 'selected' if (f.method or '') == key }}>{{ label }}</option>
         {% endfor %}
       </select>
+      <p class="hint">Cash comes out of cash in hand. A credit card is owed on the card until its bill is paid. Everything else comes out of Digital.</p>
     </div>
     <div class="field">
       <label class="check"><input type="checkbox" name="is_return" value="1" {{ 'checked' if f.is_return }}> This is a return or refund</label>

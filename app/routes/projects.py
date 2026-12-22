@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from .. import methods
 from ..auth import current_session
 from ..db import get_db
 from ..models import (
@@ -412,7 +413,7 @@ def _save_payment(
     db: Session, request: Request, project: Project, f: dict[str, str], house: House | None = None
 ) -> CustomerPayment:
     """Validate and store a client payment. Raises ValueError with a readable message."""
-    day, cents, method, note = parse_payment(f)
+    day, cents, method, note = parse_payment(f, methods.FROM_CLIENT)
     payment = CustomerPayment(
         project_id=project.id,
         house_id=house.id if house else None,
@@ -606,6 +607,7 @@ def _payment_edit_page(request: Request, payment: CustomerPayment, f: dict, erro
         crumb=f"{where} / Finance",
         subject=f"for {where}",
         amount_label="Amount received",
+        offered=methods.FROM_CLIENT,
     )
 
 
@@ -633,7 +635,7 @@ def customer_payment_edit(
         return redirect(request, back, "A voided payment cannot be changed.", "error")
     before = snapshot(payment)
     try:
-        result = change_payment(db, payment, CustomerPaymentEdit, f)
+        result = change_payment(db, payment, CustomerPaymentEdit, f, methods.FROM_CLIENT)
     except ValueError as exc:
         return _payment_edit_page(request, payment, f, [str(exc)], 400)
     if result != "same":

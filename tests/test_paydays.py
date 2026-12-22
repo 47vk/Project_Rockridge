@@ -340,7 +340,7 @@ def test_a_payment_is_only_ever_put_against_that_workers_own_worked_days(owner, 
 
     # A form tampered with to tick another worker's day, a planned day and a day that does not exist.
     done = owner.post(f"/workers/{worker.id}/payments", {
-        "date": TODAY.isoformat(), "amount": "500", f"day_{his.id}": "1", f"day_{planned.id}": "1",
+        "date": TODAY.isoformat(), "amount": "500", "method": "cash", f"day_{his.id}": "1", f"day_{planned.id}": "1",
         "day_99999": "1", f"day_{mine.id}": "1",
     })
     assert "1 day marked paid" in done.text

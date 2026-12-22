@@ -15,7 +15,7 @@ from starlette.background import BackgroundTask
 from ..auth import MIN_PASSWORD_LENGTH, current_session, hash_password, verify_password
 from ..db import get_db, get_setting, set_setting
 from ..models import Category, Expense, SessionRow, User
-from ..services import backup, deleting
+from ..services import backup, banking, deleting
 from ..services.audit import audit, snapshot
 from ..util import utcnow
 from ..web import form_dict, get_or_404, redirect, render, today_for
@@ -38,6 +38,7 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
         current_hash=request.state.session_hash,
         min_password=MIN_PASSWORD_LENGTH,
         backup=backup.status(db, request.app.state.settings.data_dir),
+        banking_start=banking.start_date(db),
     )
 
 

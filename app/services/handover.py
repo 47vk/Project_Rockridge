@@ -28,7 +28,7 @@ PERSONAL_SETTINGS = ("backup_password", "backup_last_download")
 # What the summary counts, to show what is about to go.
 ENTERED_TABLES = (
     "projects", "expenses", "work_days", "workers", "suppliers",
-    "customer_payments", "worker_payments", "supplier_payments", "quotes", "invoices",
+    "customer_payments", "worker_payments", "supplier_payments", "bank_entries", "quotes", "invoices",
 )
 
 

@@ -489,6 +489,7 @@ label, legend { font-size: 14px; font-weight: 700; }
 .form-row, .filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 14px; margin: 0 0 20px; }
 .form-row label:not(.check), .filters label:not(.check) { display: flex; flex-direction: column; gap: 6px; flex: 0 1 180px; }
 .form-row label.grow, .filters label.grow { flex: 1 1 240px; }
+.form-row label.wide, .filters label.wide { flex-basis: 250px; }
 .form-row-tight { margin: 0; }
 .filters { padding: 16px; background: var(--grey-1); }
 
@@ -667,6 +668,85 @@ label, legend { font-size: 14px; font-weight: 700; }
 .loose { margin: 0 0 20px; padding: 12px 16px; border-left: 6px solid var(--black); background: var(--grey-1); }
 .loose .btn { margin-top: 10px; }
 
+/* ---------- Banking ---------- */
+
+.bank-tiles { margin-bottom: 20px; }
+.notice + .bank-tiles, .notice + .bank-hero { margin-top: 20px; }
+@media (min-width: 720px) { .bank-tiles { grid-template-columns: 1fr 1fr; } }
+.bank-figure { font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; }
+.tile:hover .bank-figure.is-red { color: var(--white); }
+.bank-owed {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px;
+  padding: 14px 16px; border: 2px solid var(--black); color: var(--black); text-decoration: none;
+}
+.bank-owed:hover { background: var(--black); color: var(--white); }
+.bank-owed span { color: var(--grey-3); }
+.bank-owed span strong { margin-right: 8px; color: var(--black); }
+.bank-owed:hover span, .bank-owed:hover span strong { color: var(--white); }
+.bank-owed b { font-size: 20px; white-space: nowrap; }
+.bank-hero { margin-bottom: 8px; }
+.bank-add { border-top: 1px solid var(--grey-2); }
+.bank-add:last-of-type { border-bottom: 1px solid var(--grey-2); }
+.bank-add summary { padding: 12px 0; font-weight: 700; cursor: pointer; }
+.bank-add summary:hover { color: var(--red); }
+.bank-add[open] summary { margin-bottom: 4px; }
+.period-links { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 12px; }
+.period-links a { padding: 5px 12px; border: 1px solid var(--black); color: var(--black); font-size: 14px; text-decoration: none; }
+.period-links a:hover { background: var(--grey-1); }
+.period-links a.on { background: var(--black); color: var(--white); }
+.bank-charts { margin: 4px 0 24px; }
+.bank-charts .group-label { margin-top: 12px; }
+.bank-list strong { font-weight: 700; }
+
+/* Charts. Two tones only, so they read the same in print and to anyone who cannot tell
+   hues apart: money out (and anything that is the point of the chart) is black, money
+   in is grey. Which is which is also said by position, by the legend and by the figures. */
+.chart-in { fill: #8a8a8a; background: #8a8a8a; }
+.chart-out { fill: var(--black); background: var(--black); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 8px; list-style: none; font-size: 14px; color: var(--grey-3); }
+.chart-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.chart-key { display: inline-block; width: 12px; height: 12px; }
+.chart-table { margin-top: 8px; }
+.chart-table summary { font-size: 14px; color: var(--grey-3); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.chart-table summary:hover { color: var(--red); }
+.chart-table .table-wrap { margin-top: 8px; }
+
+/* In and out by month: a column above the line and a column below it. The left part
+   holds the figures of the gridlines; the plot stretches to whatever width is left. */
+.flow { display: flex; padding-right: 10px; }
+.flow-few { max-width: 520px; }
+.flow-axis { flex: none; }
+.flow-plot { flex: 1 1 auto; width: 100%; min-width: 0; overflow: visible; }
+.flow text { font-size: 12px; fill: var(--grey-3); font-variant-numeric: tabular-nums; }
+.flow .flow-value { fill: var(--black); font-weight: 700; }
+.flow-grid { stroke: #e7e7e7; stroke-width: 1; }
+.flow-base { stroke: #b0b0b0; stroke-width: 1; }
+.flow-hit { fill: transparent; }
+.flow-band { cursor: default; outline: none; }
+.flow-band:hover .flow-hit, .flow-band:focus-visible .flow-hit { fill: var(--grey-1); }
+.flow-band:focus-visible .flow-month { fill: var(--black); font-weight: 700; text-decoration: underline; }
+
+/* A ranked list of bars: a name, a bar on one shared scale, and the amount at its end */
+.rank { width: 100%; border-collapse: collapse; }
+.rank th, .rank td { padding: 7px 0; font-size: 15px; font-weight: 400; text-align: left; vertical-align: middle; }
+.rank th[scope="row"] { width: 38%; padding-right: 12px; overflow-wrap: anywhere; }
+.rank thead th { padding-top: 0; font-size: 13px; color: var(--grey-3); }
+.rank td.num { width: 1%; padding-left: 12px; font-weight: 700; }
+.rank-bar svg { display: block; width: 100%; height: 12px; }
+.rank tr:hover td, .rank tr:hover th, .rank tr:focus-visible td, .rank tr:focus-visible th { background: var(--grey-1); }
+.rank tr { outline: none; }
+.modes { max-width: 420px; }
+
+/* What a chart mark says when it is pointed at or focused. Filled in by app.js. */
+.tip {
+  position: fixed; z-index: 30; max-width: 260px; padding: 8px 10px; pointer-events: none;
+  background: var(--black); color: var(--white); font-size: 13px; line-height: 1.35;
+}
+.tip[hidden] { display: none; }
+.tip-title { display: block; margin-bottom: 2px; color: #cfcfcf; }
+.tip-row { display: flex; justify-content: space-between; gap: 16px; }
+.tip-row b { font-variant-numeric: tabular-nums; }
+
 /* ---------- Login ---------- */
 
 .login-page { min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--black); }
@@ -687,6 +767,10 @@ label, legend { font-size: 14px; font-weight: 700; }
   .form-row label:not(.check), .filters label:not(.check) { flex: 1 1 100%; }
   .form-row .btn, .filters .btn { flex: 1 1 auto; }
   .flash { margin-left: 16px; margin-right: 16px; }
+  /* A year of months on a phone: every other month is named, and the latest month's
+     figures are left to the touch and the table, where there is room for them. */
+  .flow-skip, .flow-many .flow-value { display: none; }
+  .bank-figure { font-size: 34px; }
   .cal { width: calc(100% + 4px); margin: 0 -2px; border-spacing: 2px; }
   .cal td a { min-height: 50px; padding: 5px 4px; }
   .cal-label { font-size: 11px; }

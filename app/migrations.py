@@ -13,7 +13,66 @@ from __future__ import annotations
 
 from sqlalchemy.engine import Connection
 
-# A step is a list of SQL statements, or of (table, column, definition) to add a column.
+from . import methods
+
+# The tables whose `method` column the database itself restricts to a list of values.
+METHOD_TABLES = ("expenses", "supplier_payments", "customer_payments", "worker_payments")
+
+
+def widen_methods(conn: Connection) -> None:
+    """Let the four money tables accept the newer ways of paying.
+
+    Each of these tables was created with a rule naming the only values `method` may
+    hold. SQLite has no command to change such a rule, and rebuilding four tables full
+    of money entries to change one line is more risk than the change deserves. This is
+    the procedure SQLite documents for exactly this case ("Making Other Kinds Of Table
+    Schema Changes", for changes that do not alter what is stored): the rule's text is
+    replaced where the database keeps it. No row is read or written, and every row that
+    was valid stays valid, because the new list only adds to the old one.
+
+    It is checked three ways before it counts as done: every table that had the old list
+    now has the new one, SQLite's own integrity check passes (it re-tests every row
+    against the rules), and it runs inside the upgrade's transaction, so any failure
+    leaves the database exactly as it was.
+    """
+    rows = conn.exec_driver_sql(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN (%s)"
+        % ",".join("?" * len(METHOD_TABLES)),
+        METHOD_TABLES,
+    ).all()
+    todo = [(name, sql) for name, sql in rows if methods.OLD_LIST in sql]
+    if not todo:
+        return  # nothing here was created with the old list
+    version = conn.exec_driver_sql("PRAGMA schema_version").scalar()
+    conn.exec_driver_sql("PRAGMA writable_schema = ON")
+    try:
+        for name, sql in todo:
+            conn.exec_driver_sql(
+                "UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = ?",
+                (sql.replace(methods.OLD_LIST, methods.NEW_LIST), name),
+            )
+        # Tells this connection, and every other, to read the table definitions again.
+        conn.exec_driver_sql(f"PRAGMA schema_version = {int(version) + 1}")
+    finally:
+        conn.exec_driver_sql("PRAGMA writable_schema = OFF")
+
+    after = dict(
+        conn.exec_driver_sql(
+            "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN (%s)"
+            % ",".join("?" * len(METHOD_TABLES)),
+            METHOD_TABLES,
+        ).all()
+    )
+    for name, _sql in todo:
+        if methods.NEW_LIST not in after[name] or methods.OLD_LIST in after[name]:
+            raise RuntimeError(f"The payment methods of table {name} were not updated.")
+    problems = [row[0] for row in conn.exec_driver_sql("PRAGMA integrity_check")]
+    if problems != ["ok"]:
+        raise RuntimeError("The database failed its integrity check after the upgrade: " + "; ".join(problems[:5]))
+
+
+# A step is a list of SQL statements, of (table, column, definition) to add a column,
+# or of functions that are given the connection.
 STEPS: dict[int, list] = {
     # 1 is the first schema, before any numbered step existed.
     2: [  # each house gets its own customer and price; client payments can belong to a house
@@ -56,6 +115,9 @@ STEPS: dict[int, list] = {
         "DROP TRIGGER IF EXISTS supplier_payment_edits_no_delete",
         "DROP TRIGGER IF EXISTS expense_edits_no_delete",
     ],
+    7: [  # payments can be marked direct deposit, debit card, credit card or other digital
+        widen_methods,
+    ],
 }
 LATEST = max(STEPS)
 
@@ -88,6 +150,8 @@ def upgrade(conn: Connection) -> list[int]:
         for statement in STEPS[number]:
             if isinstance(statement, tuple):  # (table, column, definition): add a column
                 _add_column(conn, *statement)
+            elif callable(statement):
+                statement(conn)
             else:
                 conn.exec_driver_sql(statement)
     stamp(conn)

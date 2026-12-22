@@ -6,15 +6,18 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import auth
 from .config import Settings, get_settings
 from .db import init_db, make_engine
+from .routes import banking as banking_routes
 from .routes import expenses, home, invoices, projects, quotes, removal, reports, schedule
 from .routes import settings as settings_routes
 from .routes import suppliers, workers
+from .services import banking
+from .util import today
 from .web import STATIC_DIR
 
 SECURITY_HEADERS = {
@@ -34,6 +37,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     engine = make_engine(settings.db_path)
     init_db(engine)
+    # Banking counts entries from the day it is first switched on (changeable in Settings).
+    with Session(engine) as db:
+        banking.ensure_start(db, today(settings.timezone))
+        db.commit()
 
     # No /docs, /redoc or /openapi.json: there is no public API to describe.
     app = FastAPI(title="Ridge", docs_url=None, redoc_url=None, openapi_url=None)
@@ -81,7 +88,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.public)
     app.include_router(auth.protected)
     for module in (
-        home, projects, quotes, invoices, expenses, schedule, workers, suppliers, reports, settings_routes, removal
+        home, banking_routes, projects, quotes, invoices, expenses, schedule, workers, suppliers, reports,
+        settings_routes, removal,
     ):
         app.include_router(module.router)
     return app

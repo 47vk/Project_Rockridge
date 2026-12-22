@@ -42,6 +42,8 @@ from sqlalchemy.orm import Session
 
 from ..models import (
     AuditLog,
+    BankEntry,
+    BankEntryEdit,
     Category,
     CustomerPayment,
     CustomerPaymentEdit,
@@ -61,6 +63,7 @@ from ..models import (
 )
 from ..money import format_cents
 from ..web import METHOD_LABELS, SECTIONS
+from . import banking
 from .audit import audit, snapshot
 
 # What each kind of entry is called on the History page.
@@ -69,6 +72,7 @@ KINDS = {
     "customer_payments": "Payment from client",
     "worker_payments": "Payment to worker",
     "supplier_payments": "Payment to supplier",
+    "bank_entries": "Banking entry",
     "work_days": "Work day",
     "projects": "Project",
     "houses": "House",
@@ -88,6 +92,7 @@ _CHANGES = {
     CustomerPayment: (CustomerPaymentEdit, CustomerPaymentEdit.payment_id),
     WorkerPayment: (WorkerPaymentEdit, WorkerPaymentEdit.payment_id),
     SupplierPayment: (SupplierPaymentEdit, SupplierPaymentEdit.payment_id),
+    BankEntry: (BankEntryEdit, BankEntryEdit.payment_id),
 }
 
 REASON_NEEDED = "Say why it is being deleted. The reason is kept in the history."
@@ -126,6 +131,11 @@ def describe(obj) -> str:
         parts = [
             _day(obj.date), f"{format_cents(obj.amount_cents)} to {obj.supplier.name}",
             METHOD_LABELS.get(obj.method or "", ""), obj.note, "was void" if obj.voided_at else "",
+        ]
+    elif isinstance(obj, BankEntry):
+        parts = [
+            _day(obj.date), banking.entry_summary(obj), METHOD_LABELS.get(obj.method or "", ""), obj.note,
+            "was void" if obj.voided_at else "",
         ]
     elif isinstance(obj, WorkDay):
         length = "half day" if obj.half_days == 1 else "full day"

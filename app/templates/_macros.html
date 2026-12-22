@@ -11,12 +11,13 @@
 
 {# A link that opens a one-line form asking why the entry is being voided.
    `what` names the entry in the confirmation, e.g. 'payment of $4,000.00'. #}
-{% macro void_form(action, next='', what='entry', effect='') %}
+{% macro void_form(action, next='', what='entry', effect='', fields={}) %}
 <details class="inline">
   <summary>Void</summary>
   <form method="post" action="{{ action }}">
     {{ csrf() }}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% for key, value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
     <input name="reason" placeholder="Reason" required maxlength="300" aria-label="Reason for voiding">
     <button class="btn btn-small btn-primary"
       data-confirm="Void this {{ what }}?&#10;It stays on record but no longer counts in any total.{{ effect }}&#10;Reason: {reason}"
@@ -126,17 +127,19 @@
 {% endmacro %}
 
 {# Payment to a worker or supplier, on one line. `who` names them in the confirmation.
+   `offered` is the ways of paying it lists; one must be chosen, because that decides
+   whether the money left Cash or Digital in Banking.
    For a worker, `days` lists the days the payment can be ticked against. #}
-{% macro payment_form(action, button, who='', days=none, loose=0) %}
+{% macro payment_form(action, button, who='', days=none, loose=0, offered=PAID_OUT) %}
 <form method="post" action="{{ action }}" class="form-row">
   {{ csrf() }}
   <input type="hidden" name="form_token" value="{{ new_form_token() }}">
   <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" required></label>
   <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
   <label>How it was paid
-    <select name="method">
-      <option value="">Not set</option>
-      {% for key, label in METHODS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    <select name="method" required>
+      <option value="" disabled selected>Choose…</option>
+      {% for key, label in method_choices(offered) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
     </select>
   </label>
   <label class="grow">Note <input name="note" maxlength="500"></label>

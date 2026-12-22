@@ -121,7 +121,7 @@ def seed_demo_data(db: Session, day: date) -> None:
     db.add_all([birch, grove, deck, pergola])
     db.flush()
 
-    def spend(project, days, category, cents, supplier=None, on_account=False, method="card",
+    def spend(project, days, category, cents, supplier=None, on_account=False, method="debit",
               description="", house=None):
         db.add(Expense(
             date=ago(days), project_id=project.id if project else None,
@@ -141,11 +141,11 @@ def seed_demo_data(db: Session, day: date) -> None:
     spend(birch, 12, "Permits", 9500, method="etransfer", description="Fence permit")
     spend(deck, 7, "Lumber", 327500, lumber, True, description="Joists and deck boards")
     spend(deck, 5, "Equipment rental", 21000, method="cash", description="Post hole auger, 1 day")
-    spend(deck, 2, "Stain and paint", 28990, hardware, description="Deck stain, 4 gal")
+    spend(deck, 2, "Stain and paint", 28990, hardware, method="credit", description="Deck stain, 4 gal")
     spend(pergola, 38, "Lumber", 118000, lumber, description="6x6 posts and rafters")
     spend(pergola, 36, "Hardware", 14000, hardware, description="Lag bolts and anchors")
     spend(None, 3, "Fuel", 12648, description="Truck fuel")
-    spend(None, 14, "Tools", 34900, hardware, description="Impact driver")
+    spend(None, 14, "Tools", 34900, hardware, method="credit", description="Impact driver")
     spend(None, 21, "Insurance", 42000, method="etransfer", description="Liability, monthly")
 
     marco, devon, sam, luis = workers
@@ -213,7 +213,7 @@ def clear_entries(args) -> None:
         "projects": "projects", "expenses": "expenses", "work_days": "work days", "workers": "workers",
         "suppliers": "suppliers", "customer_payments": "payments from customers",
         "worker_payments": "payments to workers", "supplier_payments": "payments to suppliers", "quotes": "quotes",
-        "invoices": "invoices",
+        "invoices": "invoices", "bank_entries": "Banking deposits, withdrawals and moves",
     }
     print("This clears everything that was ENTERED:")
     for table, count in handover.entry_counts(settings.data_dir).items():
@@ -221,8 +221,8 @@ def clear_entries(args) -> None:
     print("  and the login, the record of changes and the backup password.")
     print("It KEEPS how the system is set up: the business name, expense categories,")
     print("everything under Settings > Quotes and invoices, and the logo.")
-    print("The next quote number and the next invoice number are kept as they are:")
-    print("set them in Settings afterwards if the real series should start somewhere else.")
+    print("The next quote number, the next invoice number and the day Banking counts from")
+    print("are kept as they are: set them in Settings afterwards if they should be different.")
     print("The old database is moved into a folder beside it, not deleted.")
     if not args.yes:
         if input("\nType CLEAR to go ahead: ").strip() != "CLEAR":

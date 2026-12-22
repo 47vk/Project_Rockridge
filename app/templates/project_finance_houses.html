@@ -76,9 +76,9 @@
           <td><input form="{{ fid }}" name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required aria-label="Amount received from house {{ h.house_number }}"></td>
           <td><input form="{{ fid }}" name="date" type="date" value="{{ today.isoformat() }}" required aria-label="Date of the payment from house {{ h.house_number }}"></td>
           <td>
-            <select form="{{ fid }}" name="method" aria-label="How house {{ h.house_number }} paid">
-              <option value="">Not set</option>
-              {% for key, label in METHODS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+            <select form="{{ fid }}" name="method" required aria-label="How house {{ h.house_number }} paid">
+              <option value="" disabled selected>How paid…</option>
+              {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
             </select>
           </td>
           <td><input form="{{ fid }}" name="note" maxlength="500" placeholder="Deposit, cheque no." aria-label="Note for the payment from house {{ h.house_number }}"></td>

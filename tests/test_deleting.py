@@ -290,7 +290,7 @@ def test_a_worker_or_supplier_with_money_under_them_cannot_be_deleted(demo, db):
     # One with nothing under it but a voided expense goes; the voided expense goes with it.
     owner.post("/suppliers", {"name": "Set Up Twice"})
     spare = db.scalar(select(Supplier).where(Supplier.name == "Set Up Twice"))
-    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "1", "amount": "40", "supplier_id": str(spare.id)})
+    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "1", "amount": "40", "supplier_id": str(spare.id), "method": "debit"})
     stray = db.scalar(select(Expense.id).where(Expense.supplier_id == spare.id))
     assert owner.post(f"/suppliers/{spare.id}/delete", {"confirm_name": "Set Up Twice"}).status_code == 409
     owner.post(f"/expenses/{stray}/void", {"reason": "Wrong supplier"})
@@ -336,7 +336,7 @@ def test_delete_a_category_and_a_quote(owner, db):
     # An expense category goes only while nothing uses it.
     owner.post("/settings/categories", {"name": "Dump fees"})
     spare = db.scalar(select(Category).where(Category.name == "Dump fees"))
-    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "1", "amount": "50"})
+    owner.post("/expenses", {"date": PAST.isoformat(), "category_id": "1", "amount": "50", "method": "debit"})
     used = db.get(Category, 1)
     page = owner.get("/settings").text
     assert f'formaction="/settings/categories/{spare.id}/delete"' in page

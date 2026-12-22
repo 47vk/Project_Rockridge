@@ -12,6 +12,7 @@ from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Text, Unique
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
+from . import methods
 from .util import utcnow
 
 
@@ -79,7 +80,7 @@ def natural_key(text: str) -> list:
 
 
 STRICT = {"sqlite_strict": True}
-METHOD_CHECK = "method IS NULL OR method IN ('cash','etransfer','cheque','card')"
+METHOD_CHECK = methods.CHECK  # how a payment may be marked as paid: see methods.py
 
 
 class Project(Base):
@@ -455,6 +456,65 @@ class PaymentDay(Base):
         Index("ix_worker_payment_days_day", "work_day_id"),
         STRICT,
     )
+
+
+class BankEntry(Base):
+    """Money put into or taken out of Cash or Digital by hand, or moved between them.
+
+    Banking works its balances out from the payments and expenses entered everywhere
+    else in the app; it keeps no copy of them. These rows are the only money entries
+    that exist for Banking alone: money that is not a client payment, a payment to a
+    worker or supplier, or an expense.
+
+      kind 'in'    a deposit into `account`
+      kind 'out'   a withdrawal from `account`
+      kind 'move'  from `account` to `to_account`: cash taken to the bank, cash drawn
+                   from it, or (to 'card') a credit card bill paid
+    """
+
+    __tablename__ = "bank_entries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    date: Mapped[date] = mapped_column(ISODate)
+    kind: Mapped[str] = mapped_column(Text)  # in | out | move
+    account: Mapped[str] = mapped_column(Text)  # cash | digital
+    to_account: Mapped[str | None] = mapped_column(Text)  # only for a move: cash | digital | card
+    amount_cents: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(Text, default="")  # why, for a deposit or withdrawal: see banking.REASONS
+    method: Mapped[str | None] = mapped_column(Text)  # how, on the Digital side; empty for cash
+    note: Mapped[str] = mapped_column(Text, default="")
+    voided_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    void_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    edits: Mapped[list["BankEntryEdit"]] = relationship(
+        back_populates="payment", order_by="BankEntryEdit.id"
+    )
+
+    __table_args__ = (
+        CheckConstraint("amount_cents > 0", name="ck_bank_entries_amount"),
+        CheckConstraint("kind IN ('in','out','move')", name="ck_bank_entries_kind"),
+        CheckConstraint("account IN ('cash','digital')", name="ck_bank_entries_account"),
+        CheckConstraint(
+            "(kind = 'move' AND to_account IN ('cash','digital','card') AND to_account <> account)"
+            " OR (kind <> 'move' AND to_account IS NULL)",
+            name="ck_bank_entries_move",
+        ),
+        CheckConstraint(METHOD_CHECK, name="ck_bank_entries_method"),
+        Index("ix_bank_entries_date", "date"),
+        STRICT,
+    )
+
+
+class BankEntryEdit(PaymentEditMixin, Base):
+    """A change to a manual Banking entry, kept under it like a change to any payment."""
+
+    __tablename__ = "bank_entry_edits"
+
+    payment_id: Mapped[int] = mapped_column(ForeignKey("bank_entries.id"))
+    payment: Mapped[BankEntry] = relationship(back_populates="edits")
+
+    __table_args__ = _edit_table_args("bank_entry_edits")
 
 
 class QuoteCategory(Base):

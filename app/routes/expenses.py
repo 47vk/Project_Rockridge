@@ -7,15 +7,15 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from .. import methods
 from ..auth import current_session
 from ..db import get_db
 from ..models import Category, Expense, ExpenseEdit, House, Project, Supplier, natural_key
 from ..money import format_cents, parse_cents, plain_amount
-from ..services import deleting
+from ..services import banking, deleting
 from ..services.audit import audit, snapshot
 from ..util import parse_date, to_int
 from ..web import (
-    METHOD_LABELS,
     consume_form_token,
     form_dict,
     get_or_404,
@@ -58,8 +58,9 @@ def _options(db: Session, keep: Expense | None = None) -> dict:
     }
 
 
-def _parse(db: Session, f: dict[str, str]) -> tuple[dict, list[str]]:
-    """Validate the expense form. Returns the column values and a list of problems."""
+def _parse(db: Session, f: dict[str, str], expense: Expense | None = None) -> tuple[dict, list[str]]:
+    """Validate the expense form. Returns the column values and a list of problems.
+    `expense` is the saved expense being changed, which may keep the way of paying it has."""
     errors: list[str] = []
     values: dict = {"description": f.get("description", "")[:200], "note": f.get("note", "")[:1000]}
 
@@ -119,11 +120,16 @@ def _parse(db: Session, f: dict[str, str]) -> tuple[dict, list[str]]:
         if supplier_id is None and not values["_new_supplier"]:
             errors.append("An expense on account needs a supplier.")
     else:
-        method = f.get("method") or None
-        if method is not None and method not in METHOD_LABELS:
-            errors.append("Choose a payment method.")
-            method = None
-        values["method"] = method
+        # An expense paid at once is money that left Cash or Digital (or went onto the
+        # credit card), so it has to say which.
+        was_paid = expense is not None and expense.pay_status == "paid"
+        try:
+            values["method"] = methods.read(
+                f, methods.PAID_OUT, current=expense.method if was_paid else None, existing=was_paid
+            )
+        except ValueError:
+            errors.append("Choose how it was paid: cash, e-transfer, cheque, direct deposit or which card.")
+            values["method"] = None
     return values, errors
 
 
@@ -257,13 +263,15 @@ def expense_create(request: Request, db: Session = Depends(get_db), f: dict = De
     db.add(expense)
     audit(db, request, "create", expense)
     db.commit()
+    # Paid in cash: it came out of cash in hand, and the owner is told if that is now below zero.
+    warning = banking.cash_warning(db) if expense.method == "cash" and expense.amount_cents > 0 else ""
 
     if f.get("again"):
         params = {"date": expense.date.isoformat(), "project_id": project_id or ""}
         if f.get("next"):
             params["next"] = back
-        return redirect(request, f"/expenses/new?{urlencode(params)}", "Expense saved. Add the next one.")
-    return redirect(request, back, "Expense saved.")
+        return redirect(request, f"/expenses/new?{urlencode(params)}", "Expense saved. Add the next one." + warning)
+    return redirect(request, back, "Expense saved." + warning)
 
 
 @router.get("/expenses/{eid}/edit")
@@ -295,7 +303,7 @@ def expense_update(
     expense = get_or_404(db, Expense, eid)
     if expense.is_void:
         return redirect(request, "/expenses", "A voided expense cannot be edited.", "error")
-    values, errors = _parse(db, f)
+    values, errors = _parse(db, f, expense)
     # A new amount needs a reason, which stays under the expense from then on.
     old_amount = expense.amount_cents
     amount_changed = not errors and values["amount_cents"] != old_amount
@@ -324,7 +332,8 @@ def expense_update(
     default_next = (
         f"/project/{expense.project_id}/expenses" if expense.project_id else "/expenses?scope=general"
     )
-    return redirect(request, safe_next(f.get("next"), default_next), "Expense updated.")
+    warning = banking.cash_warning(db) if expense.method == "cash" and expense.amount_cents > 0 else ""
+    return redirect(request, safe_next(f.get("next"), default_next), "Expense updated." + warning)
 
 
 @router.post("/expenses/{eid}/void")

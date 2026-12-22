@@ -53,7 +53,7 @@ def _in_history(entity: str, id_column: str) -> str:
 # An expense or a payment can be deleted, but only once the history holds a line saying
 # what it was. The app always writes that line first (services/deleting.py); these rules
 # stop anything else, a bug included, from removing a money entry without a trace.
-for _table in ("expenses", "supplier_payments", "customer_payments", "worker_payments"):
+for _table in ("expenses", "supplier_payments", "customer_payments", "worker_payments", "bank_entries"):
     TRIGGERS[f"{_table}_delete_needs_history"] = (
         f"BEFORE DELETE ON {_table} WHEN NOT {_in_history(_table, 'id')} BEGIN "
         "SELECT RAISE(ABORT, 'an entry can be deleted only after the history records it'); END"
@@ -78,6 +78,7 @@ for _table, _parent, _link in (
     ("customer_payment_edits", "customer_payments", "payment_id"),
     ("worker_payment_edits", "worker_payments", "payment_id"),
     ("supplier_payment_edits", "supplier_payments", "payment_id"),
+    ("bank_entry_edits", "bank_entries", "payment_id"),
     ("expense_edits", "expenses", "expense_id"),
 ):
     TRIGGERS[f"{_table}_no_update"] = (

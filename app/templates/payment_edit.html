@@ -13,6 +13,8 @@
 
 <form method="post" action="{{ action }}" class="form">
   {{ m.csrf() }}
+  {# For an entry made by hand in Banking: which side's page to go back to. #}
+  {% if f.side %}<input type="hidden" name="side" value="{{ f.side }}">{% endif %}
 
   <div class="field">
     <label for="amount">{{ amount_label }}</label>
@@ -24,14 +26,18 @@
       <label for="date">Date</label>
       <input id="date" name="date" type="date" value="{{ f.date }}" required>
     </div>
+    {% if offered %}
     <div class="field">
       <label for="method">How it was paid</label>
+      {# An entry saved before this was required may keep what it has; anything else is one of the ways offered. #}
       <select id="method" name="method">
-        <option value="">Not set</option>
-        {% for key, label in METHODS %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
+        {% for key, label in method_choices(offered, pay.method, true) %}<option value="{{ key }}" {{ 'selected' if (f.method or '') == key }}>{{ label }}</option>{% endfor %}
       </select>
+      <p class="hint">In Banking, cash counts under Cash and every other way under Digital.{% if 'credit' in offered %} A credit card counts as owed on the card until its bill is paid.{% endif %}</p>
     </div>
+    {% endif %}
   </div>
+  {% if fixed %}<p class="hint">{{ fixed }}</p>{% endif %}
 
   <div class="field">
     <label for="note">Note</label>

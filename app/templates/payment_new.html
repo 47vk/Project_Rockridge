@@ -57,10 +57,11 @@
     </div>
     <div class="field">
       <label for="method">How it was paid</label>
-      <select id="method" name="method">
-        <option value="">Not set</option>
-        {% for key, label in METHODS %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
+      <select id="method" name="method" required>
+        <option value="" disabled {{ 'selected' if not f.method }}>Choose…</option>
+        {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
       </select>
+      <p class="hint">Cash is added to cash in hand in Banking. Every other way is added to Digital.</p>
     </div>
   </div>
 

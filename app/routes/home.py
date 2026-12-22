@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..auth import current_session
 from ..db import get_db
 from ..models import Expense, Project, WorkDay
+from ..services import banking
 from ..services.totals import project_totals, supplier_balances, worker_balances
 from ..util import monday_of
 from ..web import render, today_for
@@ -45,6 +46,7 @@ def home(request: Request, db: Session = Depends(get_db)):
 
     owed_workers = sum(max(b["balance"], 0) for b in worker_balances(db).values())
     owed_suppliers = sum(max(b["balance"], 0) for b in supplier_balances(db).values())
+    book = banking.book(db)
 
     crew = db.scalars(
         select(WorkDay)
@@ -78,6 +80,7 @@ def home(request: Request, db: Session = Depends(get_db)):
         client_rows=client_rows,
         owed_workers=owed_workers,
         owed_suppliers=owed_suppliers,
+        bank={"cash": book.balance("cash"), "digital": book.balance("digital")},
         crew=crew,
         unconfirmed=unconfirmed,
         unconfirmed_week=monday_of(earliest) if earliest else None,

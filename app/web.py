@@ -12,6 +12,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
+from . import methods
 from .config import get_settings
 from .models import FormToken, rate_text
 from .money import format_cents, parse_cents, plain_amount
@@ -22,10 +23,10 @@ STATIC_DIR = APP_DIR / "static"
 FLASH_COOKIE = "ridge_flash"
 
 SECTIONS = {"fence": "Fences", "other": "Other projects"}
-METHODS = [("cash", "Cash"), ("etransfer", "E-transfer"), ("cheque", "Cheque"), ("card", "Card")]
-METHOD_LABELS = dict(METHODS)
+METHOD_LABELS = methods.LABELS  # every way of paying, by its code: see methods.py
 NAV = [
     ("home", "Home", "/"),
+    ("banking", "Banking", "/banking"),
     ("fence", "Fences", "/projects/fence"),
     ("other", "Other projects", "/projects/other"),
     ("quotes", "Quotes", "/quotes"),
@@ -68,8 +69,14 @@ templates.env.filters.update(
 )
 templates.env.globals.update(
     SECTIONS=SECTIONS,
-    METHODS=METHODS,
     METHOD_LABELS=METHOD_LABELS,
+    # What each "How it was paid" box offers: method_choices(methods.PAID_OUT), or with
+    # an existing entry's own value added when it is not one of them.
+    method_choices=methods.choices,
+    FROM_CLIENT=methods.FROM_CLIENT,
+    PAID_OUT=methods.PAID_OUT,
+    TO_WORKER=methods.TO_WORKER,
+    BY_HAND=methods.BY_HAND,
     NAV=NAV,
     PROJECT_TABS=PROJECT_TABS,
     rate_text=rate_text,
@@ -165,15 +172,20 @@ def consume_form_token(db: Session, token: str | None) -> bool:
     return True
 
 
-def parse_payment(f: dict[str, str]) -> tuple[date, int, str | None, str]:
-    """Date, amount, method and note from a payment form. Raises ValueError."""
+def parse_payment(
+    f: dict[str, str], offered: tuple[str, ...], current: str | None = None, existing: bool = False
+) -> tuple[date, int, str | None, str]:
+    """Date, amount, method and note from a payment form. Raises ValueError.
+
+    How it was paid must be one of `offered`: Banking counts every payment as cash or
+    digital, so a new one cannot leave it unsaid. A payment that already exists may keep
+    the value it has, even none (`existing`, `current`).
+    """
     day = parse_date(f.get("date"))
     if day is None:
         raise ValueError("Enter the payment date.")
     cents = parse_cents(f.get("amount"))
-    method = f.get("method") or None
-    if method is not None and method not in METHOD_LABELS:
-        raise ValueError("Choose a payment method.")
+    method = methods.read(f, offered, current, existing)
     return day, cents, method, f.get("note", "")[:500]
 
 

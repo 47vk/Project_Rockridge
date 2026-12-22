@@ -1,0 +1,79 @@
+{# Banking: where the money stands. Two cards, Cash and Digital, and what is owed on the
+   credit card. Every figure is worked out from the payments and expenses entered in the
+   rest of the app, plus the deposits and withdrawals made by hand on these pages. #}
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Banking</h1>
+    <p class="lede">
+      Every payment and expense you enter is counted here by itself: cash under Cash, everything else under Digital.
+      {% if start %}Counting from <b>{{ start|longdate }}</b>, starting at zero. <a href="/settings#banking">Change</a>{% endif %}
+    </p>
+  </div>
+</div>
+
+{% if unsorted %}
+<a class="notice" href="#unsorted">
+  <strong>{{ unsorted|length }} entr{{ 'ies do' if unsorted|length != 1 else 'y does' }} not say how {{ 'they were' if unsorted|length != 1 else 'it was' }} paid.</strong>
+  Until that is set, {{ 'they are' if unsorted|length != 1 else 'it is' }} counted in neither Cash nor Digital.
+</a>
+{% endif %}
+
+<section class="tiles bank-tiles" aria-label="Cash and Digital">
+  <a class="tile bank-tile" href="/banking/cash">
+    <span class="tile-title">Cash</span>
+    <span class="bank-figure {{ 'is-red' if cash.balance < 0 }}">{{ cash.balance|money }}</span>
+    <span class="tile-meta">Cash in hand · this month {{ cash.month_in|money }} in, {{ cash.month_out|money }} out</span>
+    <span class="tile-go">Open</span>
+  </a>
+  <a class="tile bank-tile" href="/banking/digital">
+    <span class="tile-title">Digital</span>
+    <span class="bank-figure">{{ digital.balance|money }}</span>
+    <span class="tile-meta">E-transfer, cheque, direct deposit, debit card · this month {{ digital.month_in|money }} in, {{ digital.month_out|money }} out</span>
+    <span class="tile-go">Open</span>
+  </a>
+</section>
+
+{% if cash.balance < 0 %}
+<p class="callout">Cash in hand is below zero by {{ (-cash.balance)|money }}. Cash cannot really be below zero, so some cash that came in has not been entered: cash you put in yourself, for example, or drew from the bank. <a href="/banking/cash#add">Add it under Cash.</a></p>
+{% endif %}
+
+<a class="bank-owed" href="/banking/card">
+  <span><strong>Credit card</strong> Bought on the card and not yet paid off. It leaves Digital when the bill is paid.</span>
+  <b>{{ card.balance|money }} owed</b>
+</a>
+
+{% if unsorted %}
+<section class="panel" id="unsorted">
+  <div class="panel-head"><h2>Needs sorting <span class="count">{{ unsorted|length }}</span></h2></div>
+  <p class="hint hint-top">These are dated since Banking started, but they do not say how they were paid, or say "Card" without saying which card. Open each one and choose. It then counts under Cash, Digital or the credit card.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>What</th><th class="num">Amount</th><th>Now says</th><th></th></tr></thead>
+      <tbody>
+        {% for item in unsorted %}
+        <tr>
+          <td class="nowrap">{{ item.line.day|longdate }}</td>
+          <td>{{ item.line.what }}<span class="sub">{{ item.line.who }}</span></td>
+          <td class="num">{{ item.amount|money }}</td>
+          <td>{{ METHOD_LABELS.get(item.line.method, 'Not set') }}</td>
+          <td class="row-actions"><a href="{{ item.edit }}">Set how it was paid</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>How it works</h2></div>
+  <ul class="plain-list">
+    <li>A payment from a client, a payment to a worker or a supplier, and an expense paid at once are entered where they always were. Each one shows here by itself, and changing, voiding or deleting it changes it here too.</li>
+    <li>"How it was paid" decides the side. Cash goes to Cash. E-transfer, cheque, direct deposit, debit card and other digital ways go to Digital.</li>
+    <li>Something bought on a credit card is owed on the card. It comes out of Digital when you record the bill being paid.</li>
+    <li>Money that is none of those is added by hand on the Cash and Digital pages: a deposit, a withdrawal, or cash moved to or from the bank.</li>
+  </ul>
+</section>
+{% endblock %}

@@ -12,7 +12,7 @@
   // the dialog shows the actual amount about to be saved.
 
   var MONEY_FIELDS = { amount: 1, price: 1, day_rate: 1 };
-  var DATE_FIELDS = { date: 1, date_from: 1, date_to: 1, paid_on: 1 };
+  var DATE_FIELDS = { date: 1, date_from: 1, date_to: 1, paid_on: 1, start: 1 };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   function asMoney(text) {
@@ -586,4 +586,73 @@
   }
 
   if (suggestBox && window.fetch) setUpSuggestions(suggestBox);
+
+  // ---------- 6. What a chart mark says ----------
+  // A mark with data-tip="Title|Label: value|Label: value" shows that in a small box
+  // while it is pointed at or has keyboard focus. The same figures are always on the
+  // page as well (at the end of the bar, or in the table under the chart), so the box
+  // only saves looking across. The text goes in as text, never as markup.
+
+  var tipBox = null;
+
+  function showTip(mark) {
+    var parts = (mark.getAttribute("data-tip") || "").split("|");
+    if (!parts[0]) return;
+    if (!tipBox) {
+      tipBox = document.createElement("div");
+      tipBox.className = "tip";
+      tipBox.setAttribute("role", "tooltip");
+      document.body.appendChild(tipBox);
+    }
+    tipBox.textContent = "";
+    var title = document.createElement("span");
+    title.className = "tip-title";
+    title.textContent = parts[0];
+    tipBox.appendChild(title);
+    parts.slice(1).forEach(function (part) {
+      var at = part.indexOf(": ");
+      var row = document.createElement("span");
+      row.className = "tip-row";
+      var label = document.createElement("span");
+      label.textContent = at < 0 ? part : part.slice(0, at);
+      row.appendChild(label);
+      if (at >= 0) {
+        var value = document.createElement("b");
+        value.textContent = part.slice(at + 2);
+        row.appendChild(value);
+      }
+      tipBox.appendChild(row);
+    });
+    tipBox.hidden = false;
+    // Above the mark where there is room, otherwise below it; never off the screen.
+    var box = mark.getBoundingClientRect();
+    var tip = tipBox.getBoundingClientRect();
+    var left = Math.min(Math.max(8, box.left + box.width / 2 - tip.width / 2), window.innerWidth - tip.width - 8);
+    var top = box.top - tip.height - 8;
+    if (top < 8) top = Math.min(box.bottom + 8, window.innerHeight - tip.height - 8);
+    tipBox.style.left = Math.max(8, left) + "px";
+    tipBox.style.top = Math.max(8, top) + "px";
+  }
+
+  function hideTip() {
+    if (tipBox) tipBox.hidden = true;
+  }
+
+  function tipMark(target) {
+    return target && target.closest ? target.closest("[data-tip]") : null;
+  }
+
+  if (document.querySelector("[data-tip]")) {
+    document.addEventListener("pointerover", function (event) {
+      var mark = tipMark(event.target);
+      if (mark) showTip(mark); else hideTip();
+    });
+    document.addEventListener("focusin", function (event) {
+      var mark = tipMark(event.target);
+      if (mark) showTip(mark); else hideTip();
+    });
+    document.addEventListener("focusout", hideTip);
+    document.addEventListener("keydown", function (event) { if (event.key === "Escape") hideTip(); });
+    window.addEventListener("scroll", hideTip, true);
+  }
 })();

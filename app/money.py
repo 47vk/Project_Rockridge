@@ -5,19 +5,30 @@ from __future__ import annotations
 import re
 
 MAX_CENTS = 10**11  # $1 billion: anything larger is a typo
-_AMOUNT = re.compile(r"\d+(\.\d*)?|\.\d+")
+# Digits, with commas only where they separate thousands, and an optional decimal point.
+GROUPED = r"(?:\d+|\d{1,3}(?:,\d{3})+)"
+_AMOUNT = re.compile(GROUPED + r"(\.\d*)?|\.\d+")
+COMMA_HELP = "Use a point for the cents, as in 12.50. A comma only separates thousands, as in 1,250.00."
 
 
 def parse_cents(text: str | None, *, allow_zero: bool = False) -> int:
-    """Turn '1,234.50' or '$80' into cents. Raises ValueError with a readable message."""
-    cleaned = (text or "").strip().replace("$", "").replace(",", "").replace(" ", "")
+    """Turn '1,234.50' or '$80' into cents. Raises ValueError with a readable message.
+
+    A comma counts only where it separates thousands. Where a comma is typed for the
+    cents, as is usual in some countries, '12,50' is refused: read the other way it
+    would be saved as $1,250.00.
+    """
+    cleaned = (text or "").strip().replace("$", "").replace(" ", "")
     if not cleaned:
         raise ValueError("Enter an amount.")
     if cleaned.startswith("-"):
         raise ValueError("Enter the amount without a minus sign.")
     # Plain digits with an optional decimal point only: no exponents, no words.
     if not _AMOUNT.fullmatch(cleaned):
+        if "," in cleaned and re.fullmatch(r"[\d,]*(\.\d*)?", cleaned):
+            raise ValueError(f"'{text}' is not a valid amount. {COMMA_HELP}")
         raise ValueError(f"'{text}' is not a valid amount.")
+    cleaned = cleaned.replace(",", "")
     whole, _, decimals = cleaned.partition(".")
     if len(decimals) > 2:
         raise ValueError("Use at most two decimal places.")

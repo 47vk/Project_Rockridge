@@ -11,15 +11,22 @@
   // {name} in the text is replaced by what is typed in the field of that name, so
   // the dialog shows the actual amount about to be saved.
 
-  var MONEY_FIELDS = { amount: 1, price: 1, day_rate: 1 };
+  var MONEY_FIELDS = { amount: 1, price: 1, day_rate: 1, card_opening: 1 };
   var DATE_FIELDS = { date: 1, date_from: 1, date_to: 1, paid_on: 1, start: 1 };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+  // Digits, with commas only where they separate thousands: the same rule as the server
+  // (money.py). "12,50" is not read as 1,250: where a comma is typed for the cents, the
+  // alert shows the text as typed and says it is not an amount, and the server refuses it.
+  var GROUPED = "(?:\\d+|\\d{1,3}(?:,\\d{3})+)";
+  var MONEY_TYPED = new RegExp("^(" + GROUPED + "(\\.\\d{0,2})?|\\.\\d{1,2})$");
+  var NUMBER_TYPED = new RegExp("^(" + GROUPED + "(\\.\\d*)?|\\.\\d+)$");
+
   function asMoney(text) {
-    var cleaned = String(text || "").replace(/[$,\s]/g, "");
+    var cleaned = String(text || "").replace(/[$\s]/g, "");
     if (!cleaned) return "not set";
-    if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return '"' + text + '"';
-    return "$" + Number(cleaned).toLocaleString("en-CA", {
+    if (!MONEY_TYPED.test(cleaned)) return '"' + text + '" (not a valid amount)';
+    return "$" + Number(cleaned.replace(/,/g, "")).toLocaleString("en-CA", {
       minimumFractionDigits: 2, maximumFractionDigits: 2
     });
   }
@@ -243,8 +250,8 @@
   var quoteForm = document.querySelector("[data-quote]");
 
   function toNumber(text) {
-    var cleaned = String(text || "").replace(/[$,\s]/g, "");
-    return /^(\d+(\.\d*)?|\.\d+)$/.test(cleaned) ? Number(cleaned) : NaN;
+    var cleaned = String(text || "").replace(/[$\s]/g, "");
+    return NUMBER_TYPED.test(cleaned) ? Number(cleaned.replace(/,/g, "")) : NaN;
   }
 
   function centsText(cents) {

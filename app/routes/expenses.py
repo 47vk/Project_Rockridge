@@ -1,6 +1,7 @@
 """Expenses: per project or general, paid now or on a supplier's account."""
 from __future__ import annotations
 
+from datetime import date
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
@@ -25,6 +26,8 @@ from ..web import (
     today_for,
     void_row,
 )
+
+REASON_NEEDED = "Say why the expense is being changed. The reason is kept under the expense."
 
 router = APIRouter(dependencies=[Depends(current_session)])
 
@@ -58,9 +61,11 @@ def _options(db: Session, keep: Expense | None = None) -> dict:
     }
 
 
-def _parse(db: Session, f: dict[str, str], expense: Expense | None = None) -> tuple[dict, list[str]]:
+def _parse(db: Session, f: dict[str, str], today: date, expense: Expense | None = None) -> tuple[dict, list[str]]:
     """Validate the expense form. Returns the column values and a list of problems.
-    `expense` is the saved expense being changed, which may keep the way of paying it has."""
+    `expense` is the saved expense being changed, which may keep the way of paying and
+    the date it has. A new date is `today` or earlier: an expense is entered once it has
+    happened, and Banking counts it from the moment it is saved."""
     errors: list[str] = []
     values: dict = {"description": f.get("description", "")[:200], "note": f.get("note", "")[:1000]}
 
@@ -68,6 +73,8 @@ def _parse(db: Session, f: dict[str, str], expense: Expense | None = None) -> tu
         values["date"] = parse_date(f.get("date"))
         if values["date"] is None:
             errors.append("Enter the date.")
+        elif values["date"] > today and (expense is None or values["date"] != expense.date):
+            errors.append("The date cannot be in the future: enter the expense once it has been made.")
     except ValueError as exc:
         errors.append(str(exc))
 
@@ -131,6 +138,14 @@ def _parse(db: Session, f: dict[str, str], expense: Expense | None = None) -> tu
             errors.append("Choose how it was paid: cash, e-transfer, cheque, direct deposit or which card.")
             values["method"] = None
     return values, errors
+
+
+def _banking_words(db: Session, expense: Expense, cash_before: int) -> str:
+    """What to add after an expense is saved: that Banking does not count it when it was
+    paid at once and is dated before the start date, and that cash in hand is below zero
+    when this save took it there."""
+    not_counted = banking.not_counted_note(db, expense.date) if expense.pay_status == "paid" else ""
+    return not_counted + banking.cash_warning(db, cash_before)
 
 
 def _find_duplicate(db: Session, values: dict, exclude_id: int | None = None) -> Expense | None:
@@ -244,7 +259,8 @@ def expense_new(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/expenses")
 def expense_create(request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)):
-    values, errors = _parse(db, f)
+    cash_before = banking.cash_in_hand(db)
+    values, errors = _parse(db, f, today_for(request))
     if errors:
         return _form(request, db, expense=None, f=f, errors=errors, status_code=400)
     if not f.get("confirm_duplicate"):
@@ -263,8 +279,9 @@ def expense_create(request: Request, db: Session = Depends(get_db), f: dict = De
     db.add(expense)
     audit(db, request, "create", expense)
     db.commit()
-    # Paid in cash: it came out of cash in hand, and the owner is told if that is now below zero.
-    warning = banking.cash_warning(db) if expense.method == "cash" and expense.amount_cents > 0 else ""
+    # What Banking makes of it: not counted when it is dated before the start date, and
+    # the owner is told if paying it in cash took cash in hand below zero.
+    warning = _banking_words(db, expense, cash_before)
 
     if f.get("again"):
         params = {"date": expense.date.isoformat(), "project_id": project_id or ""}
@@ -303,13 +320,18 @@ def expense_update(
     expense = get_or_404(db, Expense, eid)
     if expense.is_void:
         return redirect(request, "/expenses", "A voided expense cannot be edited.", "error")
-    values, errors = _parse(db, f, expense)
-    # A new amount needs a reason, which stays under the expense from then on.
-    old_amount = expense.amount_cents
-    amount_changed = not errors and values["amount_cents"] != old_amount
+    cash_before = banking.cash_in_hand(db)
+    values, errors = _parse(db, f, today_for(request), expense)
+    # A new amount, date or way of paying needs a reason, which stays under the expense
+    # from then on. Each of the three decides what the expense does to a balance: the
+    # amount by how much, the date and the way of paying which Banking balance it is in
+    # (or, paid now against on account, whether it is owed to the supplier instead).
+    was = (expense.amount_cents, expense.date, expense.method, expense.pay_status)
+    now = was if errors else (values["amount_cents"], values["date"], values["method"], values["pay_status"])
+    changed = now != was
     reason = f.get("reason", "")[:300]
-    if amount_changed and not reason:
-        errors.append("Say why the amount is being changed. The reason is kept under the expense.")
+    if changed and not reason:
+        errors.append(REASON_NEEDED)
     if errors:
         return _form(request, db, expense=expense, f=f, errors=errors, status_code=400)
     if not f.get("confirm_duplicate"):
@@ -317,12 +339,14 @@ def expense_update(
         if duplicate is not None:
             return _form(request, db, expense=expense, f=f, errors=[], duplicate=duplicate)
     before = snapshot(expense)
-    if amount_changed:
+    if changed:
         db.add(
             ExpenseEdit(
                 expense_id=expense.id,
-                old_amount_cents=old_amount,
-                new_amount_cents=values["amount_cents"],
+                old_amount_cents=was[0], new_amount_cents=now[0],
+                old_date=was[1], new_date=now[1],
+                old_method=was[2], new_method=now[2],
+                old_pay_status=was[3], new_pay_status=now[3],
                 note=reason,
             )
         )
@@ -332,7 +356,7 @@ def expense_update(
     default_next = (
         f"/project/{expense.project_id}/expenses" if expense.project_id else "/expenses?scope=general"
     )
-    warning = banking.cash_warning(db) if expense.method == "cash" and expense.amount_cents > 0 else ""
+    warning = _banking_words(db, expense, cash_before) if changed else ""
     return redirect(request, safe_next(f.get("next"), default_next), "Expense updated." + warning)
 
 
@@ -350,10 +374,12 @@ def expense_void(
     if not f.get("reason"):
         return redirect(request, back, "Give a reason for voiding the expense.", "error")
     before = snapshot(expense)
+    cash_before = banking.cash_in_hand(db)
     void_row(expense, f["reason"])
     audit(db, request, "void", expense, before=before)
     db.commit()
-    return redirect(request, back, "Expense voided.")
+    # Voiding a cash refund takes that cash back out of cash in hand.
+    return redirect(request, back, "Expense voided." + banking.cash_warning(db, cash_before))
 
 
 @router.post("/expenses/{eid}/delete")
@@ -370,6 +396,10 @@ def expense_delete(
     if not reason:
         return redirect(request, back, deleting.REASON_NEEDED, "error")
     amount = format_cents(expense.amount_cents)
+    cash_before = banking.cash_in_hand(db)
     deleting.delete_entry(db, request, expense, reason)
     db.commit()
-    return redirect(request, back, f"Expense of {amount} deleted. It is listed in the history.")
+    return redirect(
+        request, back,
+        f"Expense of {amount} deleted. It is listed in the history." + banking.cash_warning(db, cash_before),
+    )

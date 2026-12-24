@@ -11,12 +11,16 @@ Rules for adding a step:
 """
 from __future__ import annotations
 
+import re
+
 from sqlalchemy.engine import Connection
 
 from . import methods
 
 # The tables whose `method` column the database itself restricts to a list of values.
 METHOD_TABLES = ("expenses", "supplier_payments", "customer_payments", "worker_payments")
+# A rule that limits what `method` may hold, however it is spaced or cased.
+_LIMITS_METHOD = re.compile(r"\bmethod\s+(?:NOT\s+)?IN\s*\(|\bmethod\s*(?:=|<>|!=)", re.IGNORECASE)
 
 
 def widen_methods(conn: Connection) -> None:
@@ -30,19 +34,35 @@ def widen_methods(conn: Connection) -> None:
     replaced where the database keeps it. No row is read or written, and every row that
     was valid stays valid, because the new list only adds to the old one.
 
-    It is checked three ways before it counts as done: every table that had the old list
-    now has the new one, SQLite's own integrity check passes (it re-tests every row
-    against the rules), and it runs inside the upgrade's transaction, so any failure
-    leaves the database exactly as it was.
+    It is checked before and after. Before anything is changed: a table that limits
+    `method` in a wording this step does not know stops the upgrade. Afterwards: every
+    table that had the old list now has the new one, and SQLite's own integrity check
+    passes (it re-tests every row against the rules). And it runs inside the upgrade's
+    transaction, so any failure leaves the database exactly as it was.
     """
     rows = conn.exec_driver_sql(
         "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN (%s)"
         % ",".join("?" * len(METHOD_TABLES)),
         METHOD_TABLES,
     ).all()
+    # Every one of these tables that limits `method` at all carries either the old list or
+    # the new one: no version of the app has written the rule any other way. One that
+    # limits it in some other wording is not a table this step understands, so it stops
+    # here, before anything is changed, rather than pass it over and let the first payment
+    # by a newer way be refused later. (A table with no rule on `method` accepts every way
+    # already, and needs nothing.)
+    unknown = [
+        name for name, sql in rows
+        if _LIMITS_METHOD.search(sql) and methods.OLD_LIST not in sql and methods.NEW_LIST not in sql
+    ]
+    if unknown:
+        raise RuntimeError(
+            "The rule on how a payment may be marked is not one this upgrade knows, on: "
+            + ", ".join(sorted(unknown)) + ". Nothing was changed."
+        )
     todo = [(name, sql) for name, sql in rows if methods.OLD_LIST in sql]
     if not todo:
-        return  # nothing here was created with the old list
+        return  # every table already has the new list
     version = conn.exec_driver_sql("PRAGMA schema_version").scalar()
     conn.exec_driver_sql("PRAGMA writable_schema = ON")
     try:
@@ -69,6 +89,14 @@ def widen_methods(conn: Connection) -> None:
     problems = [row[0] for row in conn.exec_driver_sql("PRAGMA integrity_check")]
     if problems != ["ok"]:
         raise RuntimeError("The database failed its integrity check after the upgrade: " + "; ".join(problems[:5]))
+
+
+def index_history(conn: Connection) -> None:
+    """The history is looked up by entry each time one is created or deleted (db.py):
+    give it an index for that. A database that has no history table yet is left alone,
+    like a missing column: the table is about to be created from the models, index included."""
+    if conn.exec_driver_sql("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'").first():
+        conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_audit_log_entity ON audit_log (entity, entity_id)")
 
 
 # A step is a list of SQL statements, of (table, column, definition) to add a column,
@@ -117,6 +145,17 @@ STEPS: dict[int, list] = {
     ],
     7: [  # payments can be marked direct deposit, debit card, credit card or other digital
         widen_methods,
+    ],
+    8: [
+        # A change to an expense's date or way of paying is kept with its reason, like a
+        # change of amount: the record of changes gains the old and new of each.
+        ("expense_edits", "old_date", "TEXT"),
+        ("expense_edits", "new_date", "TEXT"),
+        ("expense_edits", "old_method", "TEXT"),
+        ("expense_edits", "new_method", "TEXT"),
+        ("expense_edits", "old_pay_status", "TEXT"),
+        ("expense_edits", "new_pay_status", "TEXT"),
+        index_history,
     ],
 }
 LATEST = max(STEPS)

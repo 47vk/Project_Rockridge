@@ -221,8 +221,9 @@ def clear_entries(args) -> None:
     print("  and the login, the record of changes and the backup password.")
     print("It KEEPS how the system is set up: the business name, expense categories,")
     print("everything under Settings > Quotes and invoices, and the logo.")
-    print("The next quote number, the next invoice number and the day Banking counts from")
-    print("are kept as they are: set them in Settings afterwards if they should be different.")
+    print("The next quote number, the next invoice number, the day Banking counts from and what")
+    print("was owed on the credit card that day are kept as they are: set them in Settings")
+    print("afterwards if they should be different.")
     print("The old database is moved into a folder beside it, not deleted.")
     if not args.yes:
         if input("\nType CLEAR to go ahead: ").strip() != "CLEAR":

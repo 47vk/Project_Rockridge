@@ -22,6 +22,7 @@ from ..web import (
     parse_payment,
     redirect,
     render,
+    today_for,
     void_row,
 )
 
@@ -64,9 +65,13 @@ def supplier_create(request: Request, db: Session = Depends(get_db), f: dict = D
     return redirect(request, "/suppliers", f"{name} added.")
 
 
-@router.get("/suppliers/{sid}")
-def supplier_detail(sid: int, request: Request, db: Session = Depends(get_db)):
-    supplier = get_or_404(db, Supplier, sid)
+def _supplier_page(
+    request: Request, db: Session, supplier: Supplier, *, f: dict | None = None, errors: list[str] | None = None,
+    status_code: int = 200,
+):
+    """A supplier's page. `f` and `errors` are for a payment that was refused: its form
+    comes back with what was typed."""
+    sid = supplier.id
     q = request.query_params
     filter_error = None
     try:
@@ -99,6 +104,7 @@ def supplier_detail(sid: int, request: Request, db: Session = Depends(get_db)):
     return render(
         request,
         "supplier_detail.html",
+        status_code=status_code,
         nav="suppliers",
         title=supplier.name,
         s=supplier,
@@ -111,7 +117,14 @@ def supplier_detail(sid: int, request: Request, db: Session = Depends(get_db)):
         range_paid=sum(p.amount_cents for p in payments if p.voided_at is None),
         q=q,
         filter_error=filter_error,
+        f=f,
+        errors=errors or [],
     )
+
+
+@router.get("/suppliers/{sid}")
+def supplier_detail(sid: int, request: Request, db: Session = Depends(get_db)):
+    return _supplier_page(request, db, get_or_404(db, Supplier, sid))
 
 
 @router.post("/suppliers/{sid}")
@@ -138,20 +151,22 @@ def supplier_update(
 def supplier_payment_add(
     sid: int, request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)
 ):
-    get_or_404(db, Supplier, sid)
+    supplier = get_or_404(db, Supplier, sid)
     back = f"/suppliers/{sid}"
+    cash_before = banking.cash_in_hand(db)
     try:
-        day, cents, method, note = parse_payment(f, methods.PAID_OUT)
+        day, cents, method, note = parse_payment(f, methods.PAID_OUT, today_for(request))
     except ValueError as exc:
-        return redirect(request, back, str(exc), "error")
+        # Nothing was saved. The page comes back with the form as it was typed.
+        return _supplier_page(request, db, supplier, f=f, errors=[str(exc)], status_code=400)
     if not consume_form_token(db, f.get("form_token")):
         return redirect(request, back, "That payment was already saved.")
     payment = SupplierPayment(supplier_id=sid, date=day, amount_cents=cents, method=method, note=note)
     db.add(payment)
     audit(db, request, "create", payment)
     db.commit()
-    warning = banking.cash_warning(db) if method == "cash" else ""
-    return redirect(request, back, "Payment to supplier recorded." + warning)
+    after = banking.not_counted_note(db, day) + banking.cash_warning(db, cash_before)
+    return redirect(request, back, "Payment to supplier recorded." + after)
 
 
 def _payment_edit_page(request: Request, payment: SupplierPayment, f: dict, errors: list[str], status_code: int = 200):
@@ -192,15 +207,16 @@ def supplier_payment_edit(
     if payment.voided_at is not None:
         return redirect(request, back, "A voided payment cannot be changed.", "error")
     before = snapshot(payment)
+    cash_before = banking.cash_in_hand(db)
     try:
-        result = change_payment(db, payment, SupplierPaymentEdit, f, methods.PAID_OUT)
+        result = change_payment(db, payment, SupplierPaymentEdit, f, methods.PAID_OUT, today_for(request))
     except ValueError as exc:
         return _payment_edit_page(request, payment, f, [str(exc)], 400)
     if result != "same":
         audit(db, request, "update", payment, before=before)
         db.commit()
-    warning = banking.cash_warning(db) if result == "changed" and payment.method == "cash" else ""
-    return redirect(request, back, RESULT_MESSAGE[result] + warning)
+    after = banking.not_counted_note(db, payment.date) + banking.cash_warning(db, cash_before) if result == "changed" else ""
+    return redirect(request, back, RESULT_MESSAGE[result] + after)
 
 
 @router.post("/supplier-payments/{payment_id}/void")

@@ -383,6 +383,11 @@ def category_change(
 
     if action == "delete":
         name = category.name
+        # Its items go with it. Each gets a history line of its own, as anything does that
+        # is deleted along with something else: the history is also what keeps a number
+        # from ever being given out twice (db.py).
+        for item in category.items:
+            deleting.record(db, request, item, part_of=f"Quote category {name}")
         deleting.record(db, request, category)
         db.delete(category)
         db.commit()

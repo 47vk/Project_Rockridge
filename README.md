@@ -63,7 +63,7 @@ python -m pytest tests
 - Change a saved payment (from a client, to a worker, to a supplier): a new amount, date or method needs a reason, which is kept under the payment with the old and new figures
 - A confirmation dialog before every entry that sets or changes an amount
 - Multiple-house projects: a house-by-house Finance table in house-number order, with each house's customer, agreed price, received, pending, and a row to add its next payment; cost and profit per house
-- Changing a saved expense's amount needs a reason, kept under the expense
+- Changing a saved expense's amount, date or how it was paid needs a reason, kept under the expense with what it was and what it became
 - Quotes: tick categories, type quantities and prices, totals add up as you type; a saved quote is shown on screen as it prints (in any browser, no PDF viewer needed) and downloads as a PDF in the business's own layout
 - Two quote layouts, chosen per quote: the project format (project total, a table per category) and the fence format (a "For" block, one table headed "Your cost", then the total)
 - HST as a tick box on each quote, on either layout, worked out in dollars on both; the rate is a setting and a saved quote keeps its own
@@ -87,11 +87,13 @@ python -m pytest tests
 - "How it was paid" is required on every payment and every expense paid at once, with direct deposit, debit card and credit card added. A credit card purchase is owed on the card; paying the card's bill is what takes the money out of Digital
 - Each Banking page: the balance, money in and out by month, where it went, every transaction with the balance after it, a period filter and a spreadsheet download
 - Deposits, withdrawals and money moved between Cash and Digital are added by hand on the Banking pages, with the same change, void and delete rules as other money entries
-- Banking counts from a start date set in Settings and starts at zero that day. A cash payment for more than the cash in hand is saved and the page warns; older entries that do not say how they were paid are listed to be sorted
+- Banking counts from a start date set in Settings. Cash and Digital start at zero that day; the credit card starts from what it owed that day, entered beside the start date. A cash payment for more than the cash in hand is saved and the page warns; older entries that do not say how they were paid are listed to be sorted
+- A payment or an expense is dated today or earlier. An amount takes a point for the cents: one typed with a comma for the cents is refused, not read as a hundred times more. A refused entry comes back on its page with what was typed still in the form
+- A number is never given to a second entry after the first is deleted, so a Void, Delete or Change button left open on another device cannot reach a different entry
 - Suppliers with purchases on account, payments and balance
 - Reports for any period, CSV exports, print styles
-- Settings: business name, the day Banking counts from, expense categories, password, active sessions
-- Download full backup from Settings: one zip, protected with a backup password (AES-256), holding the database, uploaded files and spreadsheets of every expense, work day and payment
+- Settings: business name, the day Banking counts from and what the credit card owed that day (each change is kept with the old and new value), expense categories, password, active sessions
+- Download full backup from Settings: one zip, protected with a backup password (AES-256), holding the database, uploaded files and spreadsheets of every expense, work day, payment and Banking entry made by hand
 - Delete, beside Void: an expense, payment or confirmed work day with a reason, the alert saying what it changes
 - Deleting a project, house, worker or supplier never removes money that involves someone else: a project's expenses and confirmed work days are kept and moved to General, a house's payments wait to be given to another house, and a project with client payments, or a worker or supplier with money entries, cannot be deleted until those are dealt with. A page shows what would happen first, and the name is typed to confirm
 - A History page of everything deleted: what it was, when, from which device and why. The entries are gone; the history of them is kept and cannot be changed
@@ -137,7 +139,9 @@ With neither present the PDF falls back to Helvetica. Settings > Quotes shows wh
 
 An existing database is upgraded automatically the next time the app starts. The steps are in
 `app/migrations.py`. Before running any, the app copies the database beside itself, for example
-`data/ridge.db.before-step-2`, so the earlier state can always be put back.
+`data/ridge.db.before-step-2`, so the earlier state can always be put back. If a file of that name
+is already there and holds a different database, the new copy is kept beside it with the time
+added to its name.
 
 ## Everything is first-party and local
 

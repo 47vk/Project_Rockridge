@@ -1,6 +1,8 @@
 """Changing a saved payment: the same rule for client, worker and supplier payments."""
 from __future__ import annotations
 
+from datetime import date
+
 from fastapi import Request
 from sqlalchemy.orm import Session
 
@@ -21,7 +23,10 @@ def edit_form_values(payment) -> dict[str, str]:
     }
 
 
-def change_payment(db: Session, payment, edit_model, f: dict[str, str], offered: tuple[str, ...]) -> str:
+def change_payment(
+    db: Session, payment, edit_model, f: dict[str, str], offered: tuple[str, ...], today: date,
+    optional: bool = False,
+) -> str:
     """Apply the change form to a saved payment.
 
     A change to the amount, date or method needs a reason, and is recorded as a row of
@@ -30,10 +35,14 @@ def change_payment(db: Session, payment, edit_model, f: dict[str, str], offered:
 
     `offered` is the ways of paying this kind of payment can be given. The payment may
     also keep the one it already has, even none: nothing is forced onto an old entry.
+    The same goes for its date: a new date is `today` or earlier, but a payment saved
+    with a later one may keep it. `optional`: the way of paying may be taken off.
 
     Returns 'changed', 'note' or 'same'. Raises ValueError with a message for the user.
     """
-    day, cents, method, note = parse_payment(f, offered, current=payment.method, existing=True)
+    day, cents, method, note = parse_payment(
+        f, offered, today, current=payment.method, existing=True, current_day=payment.date, optional=optional
+    )
     changed = (cents, day, method) != (payment.amount_cents, payment.date, payment.method)
     reason = f.get("reason", "")[:300]
     if changed and not reason:
@@ -81,10 +90,12 @@ def edit_page(
     who: str = "",
     loose: int = 0,
     fixed: str = "",
+    optional: bool = False,
 ):
     """The change-payment page. `subject` reads after 'Change this payment', e.g. 'to Sam Ortiz'.
-    `offered` is what "How it was paid" lists. For a payment to a worker, `days` lists the
-    days it can be ticked against. `fixed` says what cannot be changed here, if anything."""
+    `offered` is what "How it was paid" lists, with "Not said" as well when it is `optional`.
+    For a payment to a worker, `days` lists the days it can be ticked against. `fixed` says
+    what cannot be changed here, if anything."""
     return render(
         request,
         "payment_edit.html",
@@ -104,4 +115,5 @@ def edit_page(
         who=who,
         loose=loose,
         fixed=fixed,
+        method_optional=optional,
     )

@@ -202,17 +202,18 @@ def test_edit_expense(owner, db):
     expense = db.scalar(select(Expense))
     assert owner.get(f"/expenses/{expense.id}/edit").status_code == 200
     edit_url = f"/expenses/{expense.id}"
-    # Other details can change freely.
-    owner.post(edit_url, {"date": PAST.isoformat(), "category_id": "9", "amount": "50", "method": "cash"})
+    # Details that move no balance can change freely: the category, the description, the note.
+    owner.post(edit_url, {"date": PAST.isoformat(), "category_id": "9", "amount": "50", "method": "debit",
+                          "description": "Diesel", "note": "For the truck"})
     db.expire_all()
     updated = db.scalar(select(Expense))
-    assert (updated.amount_cents, updated.category_id, updated.method) == (5000, 9, "cash")
+    assert (updated.amount_cents, updated.category_id, updated.method, updated.description) == (5000, 9, "debit", "Diesel")
     assert count(db, ExpenseEdit) == 0
 
     # A new amount needs a reason; without one nothing is saved.
-    new_amount = {"date": PAST.isoformat(), "category_id": "9", "amount": "75.25", "method": "cash"}
+    new_amount = {"date": PAST.isoformat(), "category_id": "9", "amount": "75.25", "method": "debit"}
     refused = owner.post(edit_url, new_amount)
-    assert refused.status_code == 400 and "Say why the amount is being changed" in refused.text
+    assert refused.status_code == 400 and "Say why the expense is being changed" in refused.text
     db.expire_all()
     assert db.scalar(select(Expense)).amount_cents == 5000
 
@@ -223,6 +224,26 @@ def test_edit_expense(owner, db):
     listing = owner.get("/expenses").text
     assert "amount $50.00 to $75.25" in listing and "Reason: Receipt said 75.25" in listing
     assert count(db, ExpenseEdit) == 1
+
+    # So does a new date, a new way of paying, or paid now against on account: each of
+    # them decides which balance the expense counts in.
+    earlier = (PAST - timedelta(days=2)).isoformat()
+    for change in ({"date": earlier}, {"method": "cash"}, {"pay_status": "on_account", "new_supplier": "Yard"}):
+        refused = owner.post(edit_url, {**new_amount, **change})
+        assert refused.status_code == 400 and "Say why the expense is being changed" in refused.text, change
+    db.expire_all()
+    kept = db.scalar(select(Expense))
+    assert (kept.date, kept.method, kept.pay_status) == (PAST, "debit", "paid") and count(db, ExpenseEdit) == 1
+    owner.post(edit_url, {**new_amount, "date": earlier, "method": "cash", "reason": "Paid from the till, two days before"})
+    listing = owner.get("/expenses").text
+    assert f"date {PAST:%b} {PAST.day}, {PAST.year} to " in listing and "paid by Debit card to Cash" in listing
+    assert "Reason: Paid from the till, two days before" in listing
+    owner.post(edit_url, {**new_amount, "date": earlier, "pay_status": "on_account", "new_supplier": "Yard",
+                          "reason": "It went on the account"})
+    db.expire_all()
+    moved = db.scalar(select(Expense))
+    assert (moved.pay_status, moved.method) == ("on_account", None) and count(db, ExpenseEdit) == 3
+    assert "paid now by Cash to on account" in owner.get("/expenses").text
     for statement in ("DELETE FROM expense_edits", "UPDATE expense_edits SET note = 'x'"):
         with pytest.raises(IntegrityError):
             db.execute(text(statement))

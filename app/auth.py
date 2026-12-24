@@ -47,6 +47,12 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _same_token(sent: str, kept: str) -> bool:
+    """Compare two tokens without giving away where they differ. As bytes: text holding
+    a character outside ASCII cannot be compared directly, and a forged form may hold one."""
+    return hmac.compare_digest(sent.encode("utf-8", "replace"), kept.encode("utf-8", "replace"))
+
+
 _COMMON_NAME = re.compile(r"(?:^|,)\s*CN=((?:\\.|[^,\\])+)")
 
 
@@ -120,7 +126,7 @@ def current_session(
         db.delete(session)
         db.commit()
         raise NeedLogin()
-    if request.method == "POST" and not hmac.compare_digest(form_token, session.csrf):
+    if request.method == "POST" and not _same_token(form_token, session.csrf):
         raise HTTPException(status_code=403)
     if now - session.last_seen > timedelta(seconds=60):
         session.last_seen = now
@@ -161,7 +167,7 @@ def login_form(request: Request, db: Session = Depends(get_db)):
 def login(request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)):
     request.state.business_name = get_setting(db, "business_name", "Ridge")
     cookie_token = request.cookies.get(LOGIN_CSRF_COOKIE, "")
-    if not cookie_token or not hmac.compare_digest(f.get("login_csrf", ""), cookie_token):
+    if not cookie_token or not _same_token(f.get("login_csrf", ""), cookie_token):
         return _login_page(request, "Your login page expired. Try again.", status_code=400)
 
     username = f.get("username", "").lower()

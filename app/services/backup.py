@@ -5,7 +5,8 @@ system or simply to read the figures without it:
 
     ridge.db            the whole database, copied while the app keeps running
     uploads/            files added to the app (the quote logo)
-    spreadsheets/       expenses, work days, payments and projects as CSV for Excel
+    spreadsheets/       expenses, work days, payments, projects and the entries made by
+                        hand under Banking, as CSV for Excel
     READ ME.txt         what the above are and how to put them back
 
 The zip uses WinZip's AES-256 format (AE-2), which 7-Zip, WinZip, Keka and The Unarchiver
@@ -209,7 +210,10 @@ WHAT IS IN HERE
                   payments, quotes, settings and the record of every change.
   uploads         Files added to the system, such as the quote logo.
   spreadsheets    The same figures as plain tables that open in Excel without the system:
-                  expenses.csv, work-days.csv, payments.csv, projects.csv.
+                  expenses.csv, work-days.csv, payments.csv, projects.csv, and banking.csv
+                  (the deposits, withdrawals and moves made by hand under Banking, and
+                  what the credit card owed on the day Banking starts; its last column
+                  says whether Banking counts each one).
 
 KEEP THIS FILE SAFE
 

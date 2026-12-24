@@ -43,23 +43,39 @@ ACCOUNTS = {"cash": "Cash", "digital": "Digital", "card": "Credit card"}
 NEEDED = "Choose how it was paid."
 
 
-def choices(codes: tuple[str, ...], current: str | None = None, existing: bool = False) -> list[tuple[str, str]]:
+def choices(
+    codes: tuple[str, ...], current: str | None = None, existing: bool = False, optional: bool = False
+) -> list[tuple[str, str]]:
     """The (value, label) pairs for a "How it was paid" box.
 
     A new entry must pick one of `codes`. An entry that already exists may keep what it
     has, so when that is not one of them it is offered as well: "Not set" for an entry
     saved before this was required, "Card" for one saved before the cards were split.
+
+    `optional` is for the one entry that need not say: money moved between Cash and
+    Digital by hand. "Not said" is then always offered, so a way given by mistake can be
+    taken off again.
     """
     out = [(code, LABELS[code]) for code in codes]
-    if existing and current not in codes:
-        out.insert(0, (current or "", "Not set" if not current else f"{LABELS.get(current, current)} (not said which)"))
+    if existing and current and current not in codes:
+        out.insert(0, (current, f"{LABELS.get(current, current)} (not said which)"))
+    if optional:
+        out.insert(0, ("", "Not said"))
+    elif existing and not current:
+        out.insert(0, ("", "Not set"))
     return out
 
 
-def read(f: dict[str, str], codes: tuple[str, ...], current: str | None = None, existing: bool = False) -> str | None:
+def read(
+    f: dict[str, str], codes: tuple[str, ...], current: str | None = None, existing: bool = False,
+    optional: bool = False,
+) -> str | None:
     """The method chosen on a form. Raises ValueError when nothing valid was chosen.
-    An existing entry may keep the value it already has, even none."""
+    An existing entry may keep the value it already has, even none; where the method is
+    `optional`, none is always accepted."""
     method = f.get("method") or None
+    if method is None and optional:
+        return None
     if existing and method == current:
         return method
     if method not in codes:

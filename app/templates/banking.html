@@ -24,13 +24,13 @@
   <a class="tile bank-tile" href="/banking/cash">
     <span class="tile-title">Cash</span>
     <span class="bank-figure {{ 'is-red' if cash.balance < 0 }}">{{ cash.balance|money }}</span>
-    <span class="tile-meta">Cash in hand · this month {{ cash.month_in|money }} in, {{ cash.month_out|money }} out</span>
+    <span class="tile-meta">Cash in hand · {{ cash.month_label }} {{ cash.month_in|money }} in, {{ cash.month_out|money }} out</span>
     <span class="tile-go">Open</span>
   </a>
   <a class="tile bank-tile" href="/banking/digital">
     <span class="tile-title">Digital</span>
     <span class="bank-figure">{{ digital.balance|money }}</span>
-    <span class="tile-meta">E-transfer, cheque, direct deposit, debit card · this month {{ digital.month_in|money }} in, {{ digital.month_out|money }} out</span>
+    <span class="tile-meta">E-transfer, cheque, direct deposit, debit card · {{ digital.month_label }} {{ digital.month_in|money }} in, {{ digital.month_out|money }} out</span>
     <span class="tile-go">Open</span>
   </a>
 </section>
@@ -39,8 +39,17 @@
 <p class="callout">Cash in hand is below zero by {{ (-cash.balance)|money }}. Cash cannot really be below zero, so some cash that came in has not been entered: cash you put in yourself, for example, or drew from the bank. <a href="/banking/cash#add">Add it under Cash.</a></p>
 {% endif %}
 
+{% if ahead %}
+{# Saved before a date after today was refused. They count, so the page says so. #}
+<p class="callout">
+  Some entries are dated after today and are already counted in these figures:
+  {% for name, count in ahead.items() %}<a href="/banking/{{ name }}?from={{ ahead_from }}#list">{{ count }} under {{ accounts[name] }}</a>{{ ', ' if not loop.last else '.' }}{% endfor %}
+  A date after today is not accepted any more. Open them and correct the date if it was a slip.
+</p>
+{% endif %}
+
 <a class="bank-owed" href="/banking/card">
-  <span><strong>Credit card</strong> Bought on the card and not yet paid off. It leaves Digital when the bill is paid.</span>
+  <span><strong>Credit card</strong> Bought on the card and not yet paid off{% if card_opening %}, counting {{ card_opening|money }} owed when Banking started{% endif %}. It leaves Digital when the bill is paid.</span>
   <b>{{ card.balance|money }} owed</b>
 </a>
 
@@ -72,8 +81,9 @@
   <ul class="plain-list">
     <li>A payment from a client, a payment to a worker or a supplier, and an expense paid at once are entered where they always were. Each one shows here by itself, and changing, voiding or deleting it changes it here too.</li>
     <li>"How it was paid" decides the side. Cash goes to Cash. E-transfer, cheque, direct deposit, debit card and other digital ways go to Digital.</li>
-    <li>Something bought on a credit card is owed on the card. It comes out of Digital when you record the bill being paid.</li>
+    <li>Something bought on a credit card is owed on the card. It comes out of Digital when you record the bill being paid. What the card already owed on the day Banking started is set in <a href="/settings#banking">Settings</a>.</li>
     <li>Money that is none of those is added by hand on the Cash and Digital pages: a deposit, a withdrawal, or cash moved to or from the bank.</li>
+    <li>Every entry is dated the day the money moved, today or earlier. One dated before the day Banking counts from is kept everywhere else and is not counted here.</li>
   </ul>
 </section>
 {% endblock %}

@@ -112,10 +112,12 @@ def describe(obj) -> str:
     """One line saying what an entry is, written while everything it names still exists."""
     parts: list[str]
     if isinstance(obj, Expense):
+        # How it was paid says which Banking balance goes back when it is deleted.
         parts = [
             _day(obj.date), format_cents(obj.amount_cents), obj.category.name,
             obj.supplier.name if obj.supplier else "", _job(obj.project, obj.house), obj.description,
-            "on account" if obj.pay_status == "on_account" else "", "was void" if obj.is_void else "",
+            "on account" if obj.pay_status == "on_account" else METHOD_LABELS.get(obj.method or "", ""),
+            "was void" if obj.is_void else "",
         ]
     elif isinstance(obj, CustomerPayment):
         parts = [

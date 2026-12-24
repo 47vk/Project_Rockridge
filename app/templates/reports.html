@@ -37,6 +37,7 @@
       <tfoot><tr><th>Paid out</th><th class="num">{{ money.out|money }}</th></tr></tfoot>
     </table>
   </div>
+  <p class="hint no-print">Deposits, withdrawals and moves made by hand under Banking are not payments and are not in these figures. They have a spreadsheet of their own: <a href="/export/banking.csv?from={{ start.isoformat() }}&to={{ end.isoformat() }}">Banking entries CSV</a>.</p>
 </section>
 
 <div class="cols">

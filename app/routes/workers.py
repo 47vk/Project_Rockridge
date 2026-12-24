@@ -69,11 +69,14 @@ def worker_create(request: Request, db: Session = Depends(get_db), f: dict = Dep
     return redirect(request, "/workers", f"{name} added.")
 
 
-@router.get("/workers/{wid}")
-def worker_detail(wid: int, request: Request, db: Session = Depends(get_db)):
+def _worker_page(
+    request: Request, db: Session, worker: Worker, *, f: dict | None = None, errors: list[str] | None = None,
+    status_code: int = 200,
+):
     """A worker's page. `month` (2026-12) picks the month the calendar shows, and `day`
-    (2026-12-15) the date whose details are listed under it."""
-    worker = get_or_404(db, Worker, wid)
+    (2026-12-15) the date whose details are listed under it. `f` and `errors` are for a
+    payment that was refused: its form comes back with what was typed and ticked."""
+    wid = worker.id
     today = today_for(request)
     try:
         chosen = parse_date(request.query_params.get("day"))
@@ -99,9 +102,14 @@ def worker_detail(wid: int, request: Request, db: Session = Depends(get_db)):
         .order_by(WorkerPayment.date.desc(), WorkerPayment.id.desc())
         .limit(200)
     ).all()
+    open_days = paydays.open_days(db, wid)
+    if f is not None:  # the form came back with a mistake in it: keep what was ticked
+        for entry in open_days:
+            entry["ticked"] = bool(f.get(f"day_{entry['day'].id}"))
     return render(
         request,
         "worker_detail.html",
+        status_code=status_code,
         nav="workers",
         title=worker.name,
         w=worker,
@@ -120,9 +128,16 @@ def worker_detail(wid: int, request: Request, db: Session = Depends(get_db)):
             }
             for p in payments
         },
-        open_days=paydays.open_days(db, wid),
+        open_days=open_days,
         loose=paydays.loose_cents(db, wid),
+        f=f,
+        errors=errors or [],
     )
+
+
+@router.get("/workers/{wid}")
+def worker_detail(wid: int, request: Request, db: Session = Depends(get_db)):
+    return _worker_page(request, db, get_or_404(db, Worker, wid))
 
 
 @router.post("/workers/{wid}")
@@ -154,12 +169,14 @@ def worker_update(
 def worker_payment_add(
     wid: int, request: Request, db: Session = Depends(get_db), f: dict = Depends(form_dict)
 ):
-    get_or_404(db, Worker, wid)
+    worker = get_or_404(db, Worker, wid)
     back = f"/workers/{wid}"
+    cash_before = banking.cash_in_hand(db)
     try:
-        day, cents, method, note = parse_payment(f, methods.TO_WORKER)
+        day, cents, method, note = parse_payment(f, methods.TO_WORKER, today_for(request))
     except ValueError as exc:
-        return redirect(request, back, str(exc), "error")
+        # Nothing was saved. The page comes back with the form as it was typed and ticked.
+        return _worker_page(request, db, worker, f=f, errors=[str(exc)], status_code=400)
     if not consume_form_token(db, f.get("form_token")):
         return redirect(request, back, "That payment was already saved.")
     payment = WorkerPayment(worker_id=wid, date=day, amount_cents=cents, method=method, note=note)
@@ -175,8 +192,8 @@ def worker_payment_add(
         more = "No days were ticked, so no day is marked paid by it."
     else:
         more = ""
-    warning = banking.cash_warning(db) if method == "cash" else ""
-    return redirect(request, back + "#payments", f"Payment to worker recorded. {more}".strip() + warning)
+    after = banking.not_counted_note(db, day) + banking.cash_warning(db, cash_before)
+    return redirect(request, back + "#payments", f"Payment to worker recorded. {more}".strip() + after)
 
 
 @router.post("/workers/{wid}/cover-oldest")
@@ -240,9 +257,10 @@ def worker_payment_edit(
     if payment.voided_at is not None:
         return redirect(request, back, "A voided payment cannot be changed.", "error")
     before = snapshot(payment)
+    cash_before = banking.cash_in_hand(db)
     days_before = [(day.id, cents) for day, cents in paydays.days_of(db, payment)]
     try:
-        result = change_payment(db, payment, WorkerPaymentEdit, f, methods.TO_WORKER)
+        result = change_payment(db, payment, WorkerPaymentEdit, f, methods.TO_WORKER, today_for(request))
     except ValueError as exc:
         db.rollback()
         return _payment_edit_page(request, db, payment, f, [str(exc)], 400)
@@ -261,8 +279,8 @@ def worker_payment_edit(
     audit(db, request, "update", payment, before=before)
     db.commit()
     first = RESULT_MESSAGE[result] if result != "same" else "The days this payment is for were changed."
-    warning = banking.cash_warning(db) if result == "changed" and payment.method == "cash" else ""
-    return redirect(request, back + "#payments", f"{first} {more if days_changed else ''}".strip() + warning)
+    after = banking.not_counted_note(db, payment.date) + banking.cash_warning(db, cash_before) if result == "changed" else ""
+    return redirect(request, back + "#payments", f"{first} {more if days_changed else ''}".strip() + after)
 
 
 @router.post("/worker-payments/{payment_id}/void")

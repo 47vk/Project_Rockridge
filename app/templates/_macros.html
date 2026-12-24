@@ -85,12 +85,25 @@
 {% endfor %}
 {% endmacro %}
 
-{# Every change made to a saved expense's amount, oldest first, with the reason given. #}
+{# Every change made to a saved expense's amount, date or way of paying, oldest first,
+   with the reason given. A change saved before the date and the way of paying were
+   kept as well says only what happened to the amount. #}
 {% macro expense_history(e) %}
+{% set paid_words = {'paid': 'paid now', 'on_account': 'on account'} %}
 {% for c in e.edits %}
+{% set parts = [] %}
+{% if c.old_amount_cents != c.new_amount_cents %}{% set _ = parts.append('amount ' ~ c.old_amount_cents|money ~ ' to ' ~ c.new_amount_cents|money) %}{% endif %}
+{% if c.new_date and c.old_date != c.new_date %}{% set _ = parts.append('date ' ~ c.old_date|longdate ~ ' to ' ~ c.new_date|longdate) %}{% endif %}
+{% if c.new_pay_status and c.old_pay_status != c.new_pay_status %}
+{% set was = paid_words.get(c.old_pay_status, '') ~ (' by ' ~ METHOD_LABELS[c.old_method] if c.old_method in METHOD_LABELS else '') %}
+{% set now = paid_words.get(c.new_pay_status, '') ~ (' by ' ~ METHOD_LABELS[c.new_method] if c.new_method in METHOD_LABELS else '') %}
+{% set _ = parts.append(was ~ ' to ' ~ now) %}
+{% elif c.new_pay_status and c.old_method != c.new_method %}
+{% set _ = parts.append('paid by ' ~ METHOD_LABELS.get(c.old_method, 'not set') ~ ' to ' ~ METHOD_LABELS.get(c.new_method, 'not set')) %}
+{% endif %}
 <p class="pay-edit">
   <span class="tag">Changed</span>
-  {{ c.at|localtime }}: amount {{ c.old_amount_cents|money }} to {{ c.new_amount_cents|money }}.
+  {{ c.at|localtime }}: {{ parts|join('; ') }}.
   <span class="pay-edit-reason">Reason: {{ c.note }}</span>
 </p>
 {% endfor %}
@@ -129,20 +142,22 @@
 {# Payment to a worker or supplier, on one line. `who` names them in the confirmation.
    `offered` is the ways of paying it lists; one must be chosen, because that decides
    whether the money left Cash or Digital in Banking.
-   For a worker, `days` lists the days the payment can be ticked against. #}
-{% macro payment_form(action, button, who='', days=none, loose=0, offered=PAID_OUT) %}
+   For a worker, `days` lists the days the payment can be ticked against.
+   `f` is what was typed when the form was refused: it comes back filled in. #}
+{% macro payment_form(action, button, who='', days=none, loose=0, offered=PAID_OUT, f=none) %}
+{% set k = f or {} %}
 <form method="post" action="{{ action }}" class="form-row">
   {{ csrf() }}
   <input type="hidden" name="form_token" value="{{ new_form_token() }}">
-  <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" required></label>
-  <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
+  <label>Date <input type="date" name="date" value="{{ k.date or today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+  <label>Amount <input name="amount" value="{{ k.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if k }}></label>
   <label>How it was paid
     <select name="method" required>
-      <option value="" disabled selected>Choose…</option>
-      {% for key, label in method_choices(offered) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      <option value="" disabled {{ 'selected' if not k.method }}>Choose…</option>
+      {% for key, label in method_choices(offered) %}<option value="{{ key }}" {{ 'selected' if k.method == key }}>{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label class="grow">Note <input name="note" maxlength="500"></label>
+  <label class="grow">Note <input name="note" value="{{ k.note }}" maxlength="500"></label>
   {% if days is not none %}{{ pay_days(days, who, loose) }}{% endif %}
   <button class="btn btn-primary"
     data-confirm="Record this payment{{ ' to ' ~ who if who }}?&#10;Amount: {amount}&#10;Date: {date}{% if days %}&#10;Days ticked: {days_ticked}{% endif %}"

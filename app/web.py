@@ -16,7 +16,7 @@ from . import methods
 from .config import get_settings
 from .models import FormToken, rate_text
 from .money import format_cents, parse_cents, plain_amount
-from .util import parse_date, today, utcnow
+from .util import MAX_ID, parse_date, today, utcnow
 
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
@@ -155,7 +155,8 @@ async def form_dict(request: Request) -> dict[str, str]:
 
 
 def get_or_404(db: Session, model, row_id: int):
-    row = db.get(model, row_id)
+    # A number the database could not hold has no row under it (and cannot even be asked for).
+    row = db.get(model, row_id) if 0 < row_id <= MAX_ID else None
     if row is None:
         raise HTTPException(status_code=404)
     return row
@@ -172,20 +173,45 @@ def consume_form_token(db: Session, token: str | None) -> bool:
     return True
 
 
+IN_FUTURE = "The date cannot be in the future: enter it on the day the money moves."
+
+
+def check_day(day: date, today: date, current: date | None = None) -> date:
+    """A payment or an expense is dated today or earlier. Raises ValueError otherwise.
+
+    Banking counts an entry from the moment it is saved, so one dated ahead would sit in
+    today's balance before the money has moved (and a year typed wrong would do the same).
+    An entry that already has a later date, saved before this was the rule, may keep it:
+    `current` is the date it has now.
+    """
+    if day > today and day != current:
+        raise ValueError(IN_FUTURE)
+    return day
+
+
 def parse_payment(
-    f: dict[str, str], offered: tuple[str, ...], current: str | None = None, existing: bool = False
+    f: dict[str, str],
+    offered: tuple[str, ...],
+    today: date,
+    current: str | None = None,
+    existing: bool = False,
+    current_day: date | None = None,
+    optional: bool = False,
 ) -> tuple[date, int, str | None, str]:
     """Date, amount, method and note from a payment form. Raises ValueError.
 
-    How it was paid must be one of `offered`: Banking counts every payment as cash or
-    digital, so a new one cannot leave it unsaid. A payment that already exists may keep
-    the value it has, even none (`existing`, `current`).
+    The date is `today` or earlier (see check_day). How it was paid must be one of
+    `offered`: Banking counts every payment as cash or digital, so a new one cannot leave
+    it unsaid. A payment that already exists may keep the values it has, even no method
+    (`existing`, `current`, `current_day`). `optional` is for the one kind of entry that
+    need not say how: money moved by hand between Cash and Digital.
     """
     day = parse_date(f.get("date"))
     if day is None:
         raise ValueError("Enter the payment date.")
+    check_day(day, today, current_day)
     cents = parse_cents(f.get("amount"))
-    method = methods.read(f, offered, current, existing)
+    method = methods.read(f, offered, current, existing, optional)
     return day, cents, method, f.get("note", "")[:500]
 
 

@@ -19,7 +19,8 @@
 
 <section class="panel" id="payments">
   <div class="panel-head"><h2>Pay {{ s.name }}</h2></div>
-  {{ m.payment_form('/suppliers/' ~ s.id ~ '/payments', 'Record payment', s.name) }}
+  {{ m.errors_box(errors) }}
+  {{ m.payment_form('/suppliers/' ~ s.id ~ '/payments', 'Record payment', s.name, f=f) }}
 </section>
 
 {% if filter_error %}<div class="errors" role="alert">{{ filter_error }}</div>{% endif %}

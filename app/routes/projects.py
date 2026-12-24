@@ -20,7 +20,7 @@ from ..models import (
     natural_key,
 )
 from ..money import format_cents, parse_cents
-from ..services import deleting
+from ..services import banking, deleting
 from ..services.audit import audit, snapshot
 from ..services.payments import RESULT_MESSAGE, change_payment, edit_form_values, edit_page
 from ..services.totals import house_finance, project_totals
@@ -248,21 +248,29 @@ def project_overview(pid: int, request: Request, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/project/{pid}/finance")
-def project_finance(pid: int, request: Request, db: Session = Depends(get_db)):
-    project = get_or_404(db, Project, pid)
+def _finance_page(
+    request: Request, db: Session, project: Project, *, f: dict | None = None, errors: list[str] | None = None,
+    f_house: int | None = None, status_code: int = 200,
+):
+    """The Finance tab. `f` and `errors` are for a payment that was refused: its form
+    comes back with what was typed (`f_house`: in which house's row)."""
+    pid = project.id
     if project.is_multiple:
         # Several houses: a table with one row per house, each with its own customer,
         # price and payments.
         return render(
             request,
             "project_finance_houses.html",
+            status_code=status_code,
             nav=project.section,
             title=project.name,
             p=project,
             t=project_totals(db)[pid],
             tab="finance",
             hf=house_finance(db, project),
+            f=f or {},
+            f_house=f_house,
+            errors=errors or [],
         )
     payments = db.scalars(
         select(CustomerPayment)
@@ -278,7 +286,12 @@ def project_finance(pid: int, request: Request, db: Session = Depends(get_db)):
             running += payment.amount_cents
         rows.append({"p": payment, "running": running})
     rows.reverse()
-    return _tab(request, db, pid, "finance", rows=rows)
+    return _tab(request, db, pid, "finance", rows=rows, f=f or {}, errors=errors or [], status_code=status_code)
+
+
+@router.get("/project/{pid}/finance")
+def project_finance(pid: int, request: Request, db: Session = Depends(get_db)):
+    return _finance_page(request, db, get_or_404(db, Project, pid))
 
 
 @router.get("/project/{pid}/expenses")
@@ -413,7 +426,7 @@ def _save_payment(
     db: Session, request: Request, project: Project, f: dict[str, str], house: House | None = None
 ) -> CustomerPayment:
     """Validate and store a client payment. Raises ValueError with a readable message."""
-    day, cents, method, note = parse_payment(f, methods.FROM_CLIENT)
+    day, cents, method, note = parse_payment(f, methods.FROM_CLIENT, today_for(request))
     payment = CustomerPayment(
         project_id=project.id,
         house_id=house.id if house else None,
@@ -441,9 +454,13 @@ def customer_payment_add(
         payment = _save_payment(db, request, project, f)
     except ValueError as exc:
         db.rollback()
-        return redirect(request, back, str(exc), "error")
+        # Nothing was saved. The page comes back with the form as it was typed.
+        return _finance_page(request, db, project, f=f, errors=[str(exc)], status_code=400)
     db.commit()
-    return redirect(request, back, f"Payment of {format_cents(payment.amount_cents)} recorded.")
+    return redirect(
+        request, back,
+        f"Payment of {format_cents(payment.amount_cents)} recorded." + banking.not_counted_note(db, payment.date),
+    )
 
 
 # ---------- house by house, for a multiple-house project ----------
@@ -461,12 +478,17 @@ def house_payment_add(
         payment = _save_payment(db, request, house.project, f, house)
     except ValueError as exc:
         db.rollback()
-        return redirect(request, back, f"House {house.house_number}: {exc}", "error")
+        # Nothing was saved. The page comes back with that house's row as it was typed.
+        return _finance_page(
+            request, db, house.project, f=f, errors=[f"House {house.house_number}: {exc}"], f_house=hid,
+            status_code=400,
+        )
     db.commit()
     return redirect(
         request,
         back,
-        f"Payment of {format_cents(payment.amount_cents)} recorded for house {house.house_number}.",
+        f"Payment of {format_cents(payment.amount_cents)} recorded for house {house.house_number}."
+        + banking.not_counted_note(db, payment.date),
     )
 
 
@@ -587,7 +609,11 @@ def payment_create(request: Request, db: Session = Depends(get_db), f: dict = De
         return _payment_form(request, db, f, [str(exc)], 400)
     db.commit()
     where = f"{project.name}, house {house.house_number}" if house else project.name
-    return redirect(request, back, f"Payment of {format_cents(payment.amount_cents)} recorded for {where}.")
+    return redirect(
+        request, back,
+        f"Payment of {format_cents(payment.amount_cents)} recorded for {where}."
+        + banking.not_counted_note(db, payment.date),
+    )
 
 
 # ---------- changing, noting and voiding a saved client payment ----------
@@ -634,14 +660,17 @@ def customer_payment_edit(
     if payment.voided_at is not None:
         return redirect(request, back, "A voided payment cannot be changed.", "error")
     before = snapshot(payment)
+    cash_before = banking.cash_in_hand(db)
     try:
-        result = change_payment(db, payment, CustomerPaymentEdit, f, methods.FROM_CLIENT)
+        result = change_payment(db, payment, CustomerPaymentEdit, f, methods.FROM_CLIENT, today_for(request))
     except ValueError as exc:
         return _payment_edit_page(request, payment, f, [str(exc)], 400)
     if result != "same":
         audit(db, request, "update", payment, before=before)
         db.commit()
-    return redirect(request, back, RESULT_MESSAGE[result])
+    # Lowering a client's cash payment, or marking it as paid another way, takes cash out of cash in hand.
+    after = banking.not_counted_note(db, payment.date) + banking.cash_warning(db, cash_before) if result == "changed" else ""
+    return redirect(request, back, RESULT_MESSAGE[result] + after)
 
 
 @router.post("/customer-payments/{payment_id}/note")
@@ -667,10 +696,12 @@ def customer_payment_void(
     if not f.get("reason"):
         return redirect(request, back, "Give a reason for voiding the payment.", "error")
     before = snapshot(payment)
+    cash_before = banking.cash_in_hand(db)
     void_row(payment, f["reason"])
     audit(db, request, "void", payment, before=before)
     db.commit()
-    return redirect(request, back, "Payment voided.")
+    # A client's cash payment that no longer counts is cash that is no longer in hand.
+    return redirect(request, back, "Payment voided." + banking.cash_warning(db, cash_before))
 
 
 @router.post("/customer-payments/{payment_id}/delete")
@@ -684,6 +715,10 @@ def customer_payment_delete(
     if not reason:
         return redirect(request, back, deleting.REASON_NEEDED, "error")
     amount = format_cents(payment.amount_cents)
+    cash_before = banking.cash_in_hand(db)
     deleting.delete_entry(db, request, payment, reason)
     db.commit()
-    return redirect(request, back, f"Payment of {amount} deleted. It is listed in the history.")
+    return redirect(
+        request, back,
+        f"Payment of {amount} deleted. It is listed in the history." + banking.cash_warning(db, cash_before),
+    )

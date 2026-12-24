@@ -31,7 +31,8 @@
   <div class="form-grid">
     <div class="field">
       <label for="date">Date</label>
-      <input id="date" name="date" type="date" value="{{ f.date }}" required>
+      {# Today or earlier. An expense saved with a later date, before that was the rule, may keep it. #}
+      <input id="date" name="date" type="date" value="{{ f.date }}" max="{{ ([today, expense.date]|max if expense else today).isoformat() }}" required>
     </div>
     <div class="field">
       <label for="amount">Amount, tax included</label>
@@ -116,7 +117,7 @@
         <option value="{{ key }}" {{ 'selected' if (f.method or '') == key }}>{{ label }}</option>
         {% endfor %}
       </select>
-      <p class="hint">Cash comes out of cash in hand. A credit card is owed on the card until its bill is paid. Everything else comes out of Digital.</p>
+      <p class="hint">In Banking, cash comes out of cash in hand, a credit card is owed on the card until its bill is paid, and everything else comes out of Digital.</p>
     </div>
     <div class="field">
       <label class="check"><input type="checkbox" name="is_return" value="1" {{ 'checked' if f.is_return }}> This is a return or refund</label>
@@ -131,9 +132,9 @@
 
   {% if expense %}
   <div class="field field-reason">
-    <label for="reason">Why is the amount being changed?</label>
+    <label for="reason">Why is it being changed?</label>
     <input id="reason" name="reason" value="{{ f.reason }}" maxlength="300" placeholder="Typed the wrong amount">
-    <p class="hint">Needed only when the amount changes. The reason is shown under the expense from then on, with the old and new amount.</p>
+    <p class="hint">Needed when the amount, the date or how it was paid changes: each of them moves a balance. The reason is shown under the expense from then on, with what it was and what it became. Its other details can be changed without one.</p>
   </div>
   {% endif %}
 

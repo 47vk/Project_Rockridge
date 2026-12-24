@@ -121,7 +121,8 @@
     {% endif %}
   </form>
   {% endif %}
-  {{ m.payment_form('/workers/' ~ w.id ~ '/payments', 'Record payment', w.name, days=open_days, loose=loose, offered=TO_WORKER) }}
+  {{ m.errors_box(errors) }}
+  {{ m.payment_form('/workers/' ~ w.id ~ '/payments', 'Record payment', w.name, days=open_days, loose=loose, offered=TO_WORKER, f=f) }}
   {{ m.payments_table(payments, '/worker-payments', 'What ' ~ w.name ~ ' is owed', info=pay_info) }}
 </section>
 

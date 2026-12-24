@@ -24,14 +24,16 @@
   <div class="form-grid">
     <div class="field">
       <label for="date">Date</label>
-      <input id="date" name="date" type="date" value="{{ f.date }}" required>
+      {# Today or earlier. A payment saved with a later date, before that was the rule, may keep it. #}
+      <input id="date" name="date" type="date" value="{{ f.date }}" max="{{ ([today, pay.date]|max).isoformat() }}" required>
     </div>
     {% if offered %}
     <div class="field">
       <label for="method">How it was paid</label>
-      {# An entry saved before this was required may keep what it has; anything else is one of the ways offered. #}
+      {# An entry saved before this was required may keep what it has; anything else is one of the ways offered.
+         Money moved by hand need not say how, so "Not said" is offered for it. #}
       <select id="method" name="method">
-        {% for key, label in method_choices(offered, pay.method, true) %}<option value="{{ key }}" {{ 'selected' if (f.method or '') == key }}>{{ label }}</option>{% endfor %}
+        {% for key, label in method_choices(offered, pay.method, true, method_optional) %}<option value="{{ key }}" {{ 'selected' if (f.method or '') == key }}>{{ label }}</option>{% endfor %}
       </select>
       <p class="hint">In Banking, cash counts under Cash and every other way under Digital.{% if 'credit' in offered %} A credit card counts as owed on the card until its bill is paid.{% endif %}</p>
     </div>

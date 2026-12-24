@@ -133,7 +133,8 @@ def test_download_full_backup(owner, db, app):
 
     files = read_aes_zip(got.content, BACKUP_PASSWORD)
     assert set(files) == {"ridge.db", "uploads/quote-logo.png", "READ ME.txt", "spreadsheets/expenses.csv",
-                          "spreadsheets/work-days.csv", "spreadsheets/payments.csv", "spreadsheets/projects.csv"}
+                          "spreadsheets/work-days.csv", "spreadsheets/payments.csv", "spreadsheets/projects.csv",
+                          "spreadsheets/banking.csv"}
     with pytest.raises(WrongPassword):
         read_aes_zip(got.content, TEST_PASSWORD)          # the login password does not open it
     assert files["uploads/quote-logo.png"] == b"\x89PNG not really a picture"

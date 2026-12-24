@@ -25,7 +25,7 @@ from ..models import (
     QuoteSection,
     QuoteTemplateItem,
 )
-from ..money import parse_cents
+from ..money import GROUPED, parse_cents
 from ..util import parse_date
 
 
@@ -377,13 +377,17 @@ def remember_number(db: Session, number: str, doc: DocKind = QUOTE) -> None:
 # ---------- quantities ----------
 
 _QTY = re.compile(r"\d+(\.\d{0,2})?|\.\d{1,2}")
+# As typed on a quote: a comma is accepted only where it separates thousands (see money.py).
+_QTY_TYPED = re.compile(GROUPED + r"(\.\d{0,2})?|\.\d{1,2}")
 
 
 def parse_qty(text: str) -> int:
-    """'960' -> 96000, '12.5' -> 1250. Raises ValueError with a readable message."""
-    cleaned = text.replace(",", "").replace(" ", "")
-    if not _QTY.fullmatch(cleaned):
-        raise ValueError(f"'{text}' is not a valid quantity (use a number, at most two decimals).")
+    """'960' -> 96000, '12.5' -> 1250, '1,200' -> 120000. Raises ValueError with a readable
+    message. '12,5' is refused: read as twelve and a half it would be saved as 125."""
+    cleaned = text.replace(" ", "")
+    if not _QTY_TYPED.fullmatch(cleaned):
+        raise ValueError(f"'{text}' is not a valid quantity (use a number, at most two decimals, with a point).")
+    cleaned = cleaned.replace(",", "")
     whole, _, decimals = cleaned.partition(".")
     if len(whole) > 7:
         raise ValueError("That quantity is too large.")

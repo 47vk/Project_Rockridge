@@ -26,9 +26,12 @@ cheque, direct deposit, debit card and "other digital" are Digital. A purchase o
 CREDIT card takes nothing from the bank that day, so it is counted as owed on the card;
 paying the card's bill (a move to 'card') is what takes the money out of Digital.
 
-Banking counts entries dated from its start date on (Settings). Both balances start
-from zero that day. Entries dated earlier are left exactly as they are everywhere else
-in the app; they simply do not move these balances.
+Banking counts entries dated from its start date on (Settings). Cash and Digital start
+from zero that day. The credit card starts from what was already owed on it that day
+(Settings, zero unless the owner says otherwise): the first bill pays for purchases made
+before the start, and without that amount it would leave the card below zero for good.
+Entries dated earlier are left exactly as they are everywhere else in the app; they
+simply do not move these balances.
 
 The balances are running totals of what has been entered. Cash in hand below zero means
 money that came in was never entered, and the page says so; nothing is ever refused
@@ -36,18 +39,21 @@ for that reason, because the payment being recorded really happened.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import methods
 from ..db import get_setting, set_setting
-from ..models import BankEntry, CustomerPayment, Expense, SupplierPayment, WorkerPayment
+from ..models import AuditLog, BankEntry, CustomerPayment, Expense, SupplierPayment, WorkerPayment
 from ..money import format_cents
 
 START_KEY = "banking_start"
+CARD_OPENING_KEY = "banking_card_opening"
+SETTINGS_ENTITY = "banking_settings"  # what a change to those two is filed under in the record of changes
 ACCOUNTS = methods.ACCOUNTS
 
 # Why money was put in or taken out by hand.
@@ -61,7 +67,11 @@ REASONS_OUT = {
 }
 
 
-# ---------- the start date ----------
+def _long(day: date) -> str:
+    return f"{day:%b} {day.day}, {day.year}"
+
+
+# ---------- the start date, and what the card owed that day ----------
 
 def start_date(db: Session) -> date | None:
     text = get_setting(db, START_KEY, "")
@@ -79,6 +89,62 @@ def ensure_start(db: Session, today: date) -> date:
         start = today
         set_setting(db, START_KEY, start.isoformat())
     return start
+
+
+def card_opening(db: Session) -> int:
+    """What was already owed on the credit card on the start date, in cents. Zero until
+    the owner says otherwise in Settings."""
+    try:
+        return max(int(get_setting(db, CARD_OPENING_KEY, "0") or 0), 0)
+    except ValueError:
+        return 0
+
+
+def settings_now(db: Session) -> dict:
+    """The two Banking settings, as they are kept in the record of changes."""
+    start = start_date(db)
+    return {"start": start.isoformat() if start else None, "card_opening": card_opening(db)}
+
+
+def change_text(was: dict, now: dict) -> str:
+    """'counting from Dec 22, 2026 changed to Dec 1, 2026': what a change to the Banking
+    settings did, in words."""
+    def day(text) -> str:
+        try:
+            return _long(date.fromisoformat(text)) if text else "not set"
+        except (TypeError, ValueError):
+            return "not set"
+
+    parts = []
+    if was.get("start") != now.get("start"):
+        parts.append(f"counting from {day(was.get('start'))} changed to {day(now.get('start'))}")
+    if (was.get("card_opening") or 0) != (now.get("card_opening") or 0):
+        parts.append(
+            f"owed on the credit card that day {format_cents(was.get('card_opening') or 0)} "
+            f"changed to {format_cents(now.get('card_opening') or 0)}"
+        )
+    return "; ".join(parts)
+
+
+def setting_changes(db: Session, limit: int = 10) -> list[dict]:
+    """The latest changes to the start date and to what the card owed that day, newest
+    first: when, from which device, and the old and new values. Moving the start date
+    changes every balance, so what it was is never lost."""
+    rows = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity == SETTINGS_ENTITY, AuditLog.action == "update")
+        .order_by(AuditLog.id.desc())
+        .limit(limit)
+    )
+    out = []
+    for row in rows:
+        try:
+            text = change_text(json.loads(row.before_json or "{}"), json.loads(row.after_json or "{}"))
+        except ValueError:
+            continue
+        if text:
+            out.append({"at": row.at, "device": row.device, "text": text[0].upper() + text[1:]})
+    return out
 
 
 # ---------- what a manual entry is called ----------
@@ -110,6 +176,14 @@ def entry_summary(entry: BankEntry) -> str:
 
 # ---------- the book ----------
 
+# Entries of one day are listed in the order they were saved. Two saved in the same
+# second are told apart by what they are, then by their number (as a number: 2 before 10).
+_KIND_ORDER = {"opening": 0, "client": 1, "worker": 2, "supplier": 3, "expense": 4, "manual": 5}
+# What an entry is filed under in "where the money went", when that is a name the owner chose.
+_GROUP_KINDS = {"expense": "expense category", "client": "project"}
+_FIRST = datetime.min.replace(tzinfo=timezone.utc)
+
+
 @dataclass
 class Line:
     """One movement on one side of Banking."""
@@ -119,7 +193,7 @@ class Line:
     key: str  # 'client-12': which entry this is
     account: str  # cash | digital | card
     cents: int  # cash and digital: + in, - out. card: + charged, - paid off
-    kind: str  # client | worker | supplier | expense | manual
+    kind: str  # client | worker | supplier | expense | manual | opening
     what: str  # "Payment from client"
     who: str  # "Maple Grove, house 12"
     href: str  # where it was entered
@@ -127,33 +201,54 @@ class Line:
     group: str  # what it counts under in "where the money went"
     note: str = ""
     entry: BankEntry | None = None  # for an entry made by hand, so the row can change it
+    seq: int = 0  # the entry's own number, for telling apart two saved in the same second
     balance: int = 0  # the balance after it, filled in once the lines are in order
 
     @property
+    def is_opening(self) -> bool:
+        """What the card already owed on the start date: where its total starts, not a movement."""
+        return self.kind == "opening"
+
+    @property
     def money_in(self) -> int:
-        return max(self.cents, 0)
+        return 0 if self.is_opening else max(self.cents, 0)
 
     @property
     def money_out(self) -> int:
-        return max(-self.cents, 0)
+        return 0 if self.is_opening else max(-self.cents, 0)
 
     @property
     def method_label(self) -> str:
         return methods.LABELS.get(self.method or "", "")
+
+    @property
+    def group_kind(self) -> str:
+        return _GROUP_KINDS.get(self.kind, "")
+
+    @property
+    def order(self) -> tuple:
+        return (self.day, not self.is_opening, self.stamp, _KIND_ORDER.get(self.kind, 9), self.seq, self.key)
 
 
 class Book:
     """Every movement since the start date, on each side, in order, with the balance
     after each. Built fresh from the database whenever it is needed."""
 
-    def __init__(self, db: Session, start: date | None):
+    def __init__(self, db: Session, start: date | None, card_owed_at_start: int = 0):
         self.start = start
+        self.card_opening = card_owed_at_start if start is not None else 0
         self.lines: dict[str, list[Line]] = {name: [] for name in ACCOUNTS}
         self.unsorted: list[dict] = []  # dated from the start on, but not said how they were paid
         if start is not None:
             self._load(db, start)
+            if self.card_opening:
+                self.lines["card"].append(Line(
+                    day=start, stamp=_FIRST, key="opening", account="card", cents=self.card_opening, kind="opening",
+                    what="Owed on the card at the start", who="As set in Settings", href="/settings#banking",
+                    method=None, group="",
+                ))
         for lines in self.lines.values():
-            lines.sort(key=lambda line: (line.day, line.stamp, line.key))
+            lines.sort(key=lambda line: line.order)
             total = 0
             for line in lines:
                 total += line.cents
@@ -189,7 +284,7 @@ class Book:
             anchor = f"#house-{p.house_id}" if p.house_id else ""
             self._place(
                 Line(
-                    day=p.date, stamp=p.created_at, key=f"client-{p.id}", account="", cents=0, kind="client",
+                    day=p.date, stamp=p.created_at, key=f"client-{p.id}", seq=p.id, account="", cents=0, kind="client",
                     what="Payment from client", who=" · ".join(part for part in (where, customer) if part),
                     href=f"/project/{p.project_id}/finance{anchor}", method=p.method, group=p.project.name, note=p.note,
                 ),
@@ -204,7 +299,7 @@ class Book:
         for p in workers:
             self._place(
                 Line(
-                    day=p.date, stamp=p.created_at, key=f"worker-{p.id}", account="", cents=0, kind="worker",
+                    day=p.date, stamp=p.created_at, key=f"worker-{p.id}", seq=p.id, account="", cents=0, kind="worker",
                     what="Paid to worker", who=p.worker.name, href=f"/workers/{p.worker_id}#payments",
                     method=p.method, group="Workers", note=p.note,
                 ),
@@ -219,8 +314,8 @@ class Book:
         for p in suppliers:
             self._place(
                 Line(
-                    day=p.date, stamp=p.created_at, key=f"supplier-{p.id}", account="", cents=0, kind="supplier",
-                    what="Paid to supplier", who=p.supplier.name, href=f"/suppliers/{p.supplier_id}",
+                    day=p.date, stamp=p.created_at, key=f"supplier-{p.id}", seq=p.id, account="", cents=0,
+                    kind="supplier", what="Paid to supplier", who=p.supplier.name, href=f"/suppliers/{p.supplier_id}",
                     method=p.method, group="Suppliers", note=p.note,
                 ),
                 p.amount_cents, False, f"/supplier-payments/{p.id}/edit",
@@ -236,8 +331,8 @@ class Book:
                      e.supplier.name if e.supplier else "")
             self._place(
                 Line(
-                    day=e.date, stamp=e.created_at, key=f"expense-{e.id}", account="", cents=0, kind="expense",
-                    what="Return or refund" if e.amount_cents < 0 else "Expense",
+                    day=e.date, stamp=e.created_at, key=f"expense-{e.id}", seq=e.id, account="", cents=0,
+                    kind="expense", what="Return or refund" if e.amount_cents < 0 else "Expense",
                     who=" · ".join(part for part in parts if part), href=f"/expenses/{e.id}/edit",
                     method=e.method, group=e.category.name, note=e.note,
                 ),
@@ -250,7 +345,7 @@ class Book:
             .options(selectinload(BankEntry.edits))
         )
         for e in entries:
-            base = dict(day=e.date, stamp=e.created_at, kind="manual", who="", href="", note=e.note, entry=e)
+            base = dict(day=e.date, stamp=e.created_at, seq=e.id, kind="manual", who="", href="", note=e.note, entry=e)
             title = entry_title(e)
             if e.kind == "move":
                 self.lines[e.account].append(Line(
@@ -285,21 +380,65 @@ class Book:
         lines = self.between(account, first, last)
         return sum(line.money_in for line in lines), sum(line.money_out for line in lines)
 
+    def moved(self, account: str) -> bool:
+        """Whether anything has ever moved on this side."""
+        return any(not line.is_opening for line in self.lines[account])
+
+    def ahead(self, account: str, today: date) -> list[Line]:
+        """Lines dated after today. A date ahead is refused now, so these were saved
+        before that was the rule. They count in the balance, and the page points them out."""
+        return [line for line in self.lines[account] if line.day > today]
+
 
 def book(db: Session) -> Book:
-    return Book(db, start_date(db))
+    return Book(db, start_date(db), card_opening(db))
 
 
-def cash_warning(db: Session) -> str:
-    """After a cash payment is saved: says so when cash in hand is now below zero.
-    The payment is never refused for it."""
-    balance = book(db).balance("cash")
-    if balance >= 0:
+def cash_in_hand(db: Session) -> int:
+    return book(db).balance("cash")
+
+
+def cash_warning(db: Session, before: int | None = None) -> str:
+    """After something is saved: says so when cash in hand is below zero. Nothing is
+    ever refused for it.
+
+    `before` is cash in hand as it was before the save. With it, the sentence is added
+    only when this save took cash in hand lower: not when it left cash where it was (a
+    note changed, an entry Banking does not count), and whatever kind of entry did it
+    (a client's cash payment voided lowers cash just as paying a worker does).
+    """
+    balance = cash_in_hand(db)
+    if balance >= 0 or (before is not None and balance >= before):
         return ""
     return (
         f" Cash in hand is now {format_cents(balance)}, below zero: some cash that came in has not been "
         "entered. Add it under Banking, Cash."
     )
+
+
+def not_counted_note(db: Session, day: date) -> str:
+    """After a payment or a paid expense is saved or changed: says so when it is dated
+    before the day Banking counts from, so the owner is not left expecting it in Cash
+    or Digital. Everywhere else in the app it counts as usual."""
+    start = start_date(db)
+    if start is None or day >= start:
+        return ""
+    return f" It is dated before {_long(start)}, the day Banking counts from, so Banking does not count it."
+
+
+def entries_before_start(db: Session, start: date | None, account: str | None = None) -> list[BankEntry]:
+    """Entries made by hand and dated before the start date: there because the start date
+    was later moved past them. They count in no balance, and unlike a payment or an
+    expense they have no other page, so each side's page lists them."""
+    if start is None:
+        return []
+    found = db.scalars(
+        select(BankEntry)
+        .where(BankEntry.date < start)
+        .options(selectinload(BankEntry.edits))
+        .order_by(BankEntry.date.desc(), BankEntry.id.desc())
+    ).all()
+    return [entry for entry in found if account is None or account in (entry.account, entry.to_account)]
 
 
 # ---------- figures for the pages ----------
@@ -310,18 +449,46 @@ def month_bounds(day: date) -> tuple[date, date]:
     return first, following - timedelta(days=1)
 
 
+def months_before(first: date, count: int) -> date:
+    """The first day of the month `count` months before the month that starts on `first`."""
+    for _ in range(count):
+        first = (first - timedelta(days=1)).replace(day=1)
+    return first
+
+
+_BUILT_IN = {
+    name.lower() for name in (
+        "Workers", "Suppliers", "Everything else", "Money in", "Money out", "Credit card bill paid",
+        *REASONS_IN.values(), *REASONS_OUT.values(), *(f"Moved to {label}" for label in ACCOUNTS.values()),
+    )
+}
+
+
 def by_group(lines: list[Line], outgoing: bool = True, most: int = 7) -> list[tuple[str, int]]:
     """Where the money went (or came from), largest first. Beyond `most` groups the
-    smallest are added together as 'Everything else', so the chart stays readable."""
-    totals: dict[str, int] = {}
+    smallest are added together as 'Everything else', so the chart stays readable.
+
+    An expense category or a project the owner happened to name like one of Banking's
+    own kinds ('Workers', 'Bank fee') is kept apart from it, and says what it is."""
+    totals: dict[tuple[str, str], int] = {}
     for line in lines:
         cents = line.money_out if outgoing else line.money_in
         if cents:
-            totals[line.group] = totals.get(line.group, 0) + cents
-    ranked = sorted(totals.items(), key=lambda item: (-item[1], item[0]))
+            key = (line.group_kind, line.group)
+            totals[key] = totals.get(key, 0) + cents
+    ranked = sorted(totals.items(), key=lambda item: (-item[1], item[0][1], item[0][0]))
+    rest = 0
     if len(ranked) > most:
-        ranked = ranked[: most - 1] + [("Everything else", sum(cents for _name, cents in ranked[most - 1:]))]
-    return ranked
+        rest = sum(cents for _key, cents in ranked[most - 1:])
+        ranked = ranked[: most - 1]
+    names = [name.lower() for (_kind, name), _cents in ranked]
+    out = []
+    for (kind, name), cents in ranked:
+        clash = kind and (name.lower() in _BUILT_IN or names.count(name.lower()) > 1)
+        out.append((f"{name} ({kind})" if clash else name, cents))
+    if rest:
+        out.append(("Everything else", rest))
+    return out
 
 
 def by_method(lines: list[Line]) -> list[dict]:
@@ -437,7 +604,8 @@ def flow_chart(months: list[dict]) -> dict | None:
 
 def by_month(lines: list[Line], until: date, start: date | None, months: int = 12) -> list[dict]:
     """Money in and out for each of the last `months` months up to `until`, oldest first.
-    Months before Banking started are left out."""
+    Months before Banking started are left out, and the month it started in says from
+    which day it is counted."""
     firsts = []
     first = until.replace(day=1)
     for _ in range(months):
@@ -452,7 +620,12 @@ def by_month(lines: list[Line], until: date, start: date | None, months: int = 1
         if pair is not None:
             pair[0] += line.money_in
             pair[1] += line.money_out
+
+    def long(f: date) -> str:
+        part = start is not None and start.day != 1 and start.replace(day=1) == f
+        return f"{f:%B} {f.year}" + (f", from {start:%b} {start.day}" if part else "")
+
     return [
-        {"first": f, "label": f"{f:%b}", "long": f"{f:%B} {f.year}", "money_in": pair[0], "money_out": pair[1]}
+        {"first": f, "label": f"{f:%b}", "long": long(f), "money_in": pair[0], "money_out": pair[1]}
         for f, pair in totals.items()
     ]

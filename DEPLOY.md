@@ -246,9 +246,11 @@ The next quote number and the next invoice number are part of the set-up, so the
 where testing left them. Before the first real invoice, the owner puts the number their
 real series continues from under Settings > Quotes and invoices > Invoice details.
 
-The day Banking counts from is part of the set-up too. With the test entries cleared,
-Cash and Digital are both at zero whatever that day is. To be tidy, set it to the first
-day of real use under Settings > Banking.
+The day Banking counts from is part of the set-up too, and so is the amount beside it,
+what the credit card owed that day. With the test entries cleared, Cash and Digital are
+both at zero whatever that day is. Under Settings > Banking, the owner sets the day to the
+first day of real use and the amount to what the card's statement shows as owed on that
+day (0.00 if the card is clear, or if an amount typed while testing is still there).
 
 **2. Create the owner's login.**
 

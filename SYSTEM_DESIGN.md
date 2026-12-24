@@ -78,14 +78,14 @@ The app answers three questions: what has each project cost, who is working wher
 | Add client payment | Reached from Home: choose the project, then the amount, date, how it was paid and a note |
 | Project list | The projects in one section, active first, each with a bar of received against agreed; start a new project |
 | Project | Four tabs. **Overview**: the six totals, houses, spending by category, labour by worker. **Finance**: received against the agreed price, a form to add a client payment with a note, every payment with its note and the running total, and how the project stands. For a multiple-house project the Finance tab is instead a table with one row per house, described below. **Expenses** and **Labour**: the full lists |
-| Add / edit expense | Date, project, house (optional, multiple-house projects only), category, supplier, amount, paid now or on account, how it was paid (required when paid now), note, optional receipt photo. Warns before saving a likely duplicate. Quick-add form on phone |
+| Add / edit expense | Date (today or earlier), project, house (optional, multiple-house projects only), category, supplier, amount, paid now or on account, how it was paid (required when paid now), note, optional receipt photo. Warns before saving a likely duplicate. Quick-add form on phone |
 | Schedule | Weekly calendar with a row per worker and a column per day. Assign a worker to a project, copy last week, and confirm each day as full day, half day or absent |
 | Workers | Each worker's day rate and balance owed. A worker's page has a month calendar showing which days were scheduled, which were worked and are waiting for payment, and which have been paid; under it, record a payment and tick the days it is for, then the lists of payments and days |
 | Suppliers | Each supplier's balance owed. A supplier's page lists purchases on account and payments made; record a payment |
 | Reports | Profit by project; expenses by category, project or date range; labour by worker or project; payments in and out; CSV export; every report prints to PDF |
 | Quotes | List of quotes. A new quote is built by ticking categories, typing quantities and prices, and saving. Opening a saved quote shows it as it prints, with Download PDF beside it |
 | Invoices | List of invoices, showing which are marked paid and what the unpaid ones add up to. A new invoice is written on the same form as a quote, or filled in from a quote with Make an invoice. Opening a saved invoice shows it as it prints, with Download PDF, the Paid mark and Delete |
-| Settings | Business name, the day Banking counts from, expense categories, password, active sessions, backup status and "Download full backup". Quote and invoice settings: company details, logo, usual comments, the categories quotes and invoices are built from, each with its items and its own comments, and the invoice details (HST/GST number, next invoice number, usual note) |
+| Settings | Business name, the day Banking counts from and what the credit card owed that day, expense categories, password, active sessions, backup status and "Download full backup". Quote and invoice settings: company details, logo, usual comments, the categories quotes and invoices are built from, each with its items and its own comments, and the invoice details (HST/GST number, next invoice number, usual note) |
 
 ### Quotes
 
@@ -217,7 +217,7 @@ Three running balances show who is owed money at any moment.
 | Supplier | Purchases marked "on account" | You record a payment to the supplier |
 | Customer | The project's agreed price | You record a payment from the customer |
 
-- A payment records the date, the amount, how it was paid and a note. How it was paid must be chosen: it decides where the money is counted in Banking (below). A payment from a client can be cash, e-transfer, cheque, direct deposit, the client's card or another digital way. A payment to a supplier, and an expense paid at once, can be cash, e-transfer, cheque, direct deposit, debit card, credit card or another digital way. A payment to a worker has the same choices without the cards.
+- A payment records the date, the amount, how it was paid and a note. The date is today or earlier: Banking counts an entry from the moment it is saved, so one dated ahead would be in today's balance before the money had moved, and a year typed wrong would do the same. An expense follows the same rule. How it was paid must be chosen: it decides where the money is counted in Banking (below). A payment from a client can be cash, e-transfer, cheque, direct deposit, the client's card or another digital way. A payment to a supplier, and an expense paid at once, can be cash, e-transfer, cheque, direct deposit, debit card, credit card or another digital way. A payment to a worker has the same choices without the cards.
 - Client payments are entered on the project's Finance tab, or from Home by choosing the project. Each payment shows the total received up to that point.
 - A saved payment can be changed, whether it came from a client or went to a worker or a supplier. Changing its note needs nothing more. Changing its amount, date or method needs a reason, and that reason is shown under the payment from then on, with the old and new figures and the time of the change. Every change is kept; none can be edited or removed.
 - Before anything that sets or changes an amount is saved, the app asks "are you sure?" and shows the figure about to be saved. This covers adding, changing and voiding payments and expenses, the agreed price, a worker's day rate, and confirming a work day (which sets pay). The dialog opens with Cancel selected, so a stray click or Enter saves nothing.
@@ -226,7 +226,9 @@ Three running balances show who is owed money at any moment.
 - Supplier payments reduce the supplier's overall balance and are not matched to individual purchases. A supplier's page can be filtered by date to check against their monthly statement.
 - Materials returned to a supplier are entered as an expense with a negative amount, marked as a return. It lowers the project's cost and, if the purchase was on account, the supplier's balance.
 - In a multiple-house project each house has its own customer balance: that house's agreed price minus what its customer has paid. Every other project has one balance.
-- Changing a saved expense's amount needs a reason, which is shown under the expense from then on with the old and new amount. Its other details can be changed without one.
+- Changing a saved expense's amount, its date, how it was paid, or paid now against on account needs a reason, which is shown under the expense from then on with what it was and what it became. Each of these decides which balance the expense counts in, so it follows the rule a payment has. Its other details (project, category, supplier, description, note) can be changed without one.
+- An amount is typed with a point for the cents. A comma counts only where it separates thousands, as in 1,250.00. An amount typed as 12,50 is refused with that explanation: read the other way it would be saved as $1,250.00. The alert before saving shows the same thing.
+- A payment the app refuses (an amount it cannot read, a date after today) comes back on the same page with what was typed and ticked still in the form and the reason beside it. Nothing is saved until it is put right.
 - When the agreed price changes because of extra work, you edit the price on the project; the change is recorded in the audit log.
 
 ### Banking: Cash, Digital and the credit card
@@ -255,11 +257,15 @@ Banking shows where the business's money stands, split by how it moved. It has i
 
 **The credit card is kept apart on purpose.** Something bought on a credit card takes nothing from the bank that day; the money leaves when the card's bill is paid. Counting the purchase and the bill would count the same money twice. So a credit card purchase raises what is owed on the card, and recording the bill being paid (from Digital, or from Cash) is what takes the money out and lowers what is owed. A debit card comes straight out of the bank, so it counts as Digital.
 
-**Where the balances start.** Both start at zero on a start date and count every entry dated from that day on. The date is set to the day Banking is first switched on and can be changed under Settings. Entries dated earlier stay exactly as they are in their projects and reports; they do not move these balances. Moving the date earlier counts older entries as well; nothing is deleted either way.
+**Where the balances start.** Cash and Digital start at zero on a start date and count every entry dated from that day on. The date is set to the day Banking is first switched on and can be changed under Settings. Entries dated earlier stay exactly as they are in their projects and reports; they do not move these balances, and the message after saving one says so. Moving the date earlier counts older entries as well; nothing is deleted either way.
+
+**The credit card starts from what it owed that day.** Its first bills pay for purchases made before the start date. Counted from zero, those bills would leave the card below zero by that amount for good. So Settings has one amount beside the start date, "Owed on the credit card that day", taken from the card's statement and left at 0.00 if the card was clear. The card's total starts from it. It is listed as the first line on the card's page, "Owed on the card at the start", and is not counted as something charged.
+
+**Changes to those two are kept.** Every balance follows from the start date and that amount, so each change to either is recorded with what it was and what it became, and the last ten are listed under the form in Settings.
 
 **Running totals, not a bank statement.** The balances are totals of what has been entered in this system. Cash in hand equals the cash really held as long as every cash movement is entered, including cash the owner puts in or takes out. Digital is not expected to equal the bank statement, and nothing compares it with one.
 
-**Below zero.** A cash payment for more than the cash in hand is saved, because it really happened; refusing it would leave a real payment to a worker unrecorded. The message after saving says cash in hand is now below zero, and the Cash page, the Banking page and Home show it in red until the missing cash is entered. Digital below zero is shown plainly, without alarm: it started from zero, not from what was in the bank.
+**Below zero.** A cash payment for more than the cash in hand is saved, because it really happened; refusing it would leave a real payment to a worker unrecorded. The message after saving says cash in hand is now below zero, and the Cash page, the Banking page and Home show it in red until the missing cash is entered. The message is added whenever a save takes cash in hand lower and leaves it below zero, whatever was saved: a cash payment, or a client's cash payment being reduced, voided or deleted. It is not repeated after a save that left cash where it was. Digital below zero is shown plainly, without alarm: it started from zero, not from what was in the bank.
 
 **Entries made by hand** are for money that is none of the entries above:
 
@@ -269,14 +275,18 @@ Banking shows where the business's money stands, split by how it moved. It has i
 | Withdrawal | The owner takes money out; a bank fee; a tax payment; a loan payment |
 | Move | Cash taken to the bank, cash drawn from it, or the credit card bill paid. One entry does both sides, so the two can never be entered unevenly |
 
-A manual entry is dated on a day that has come and that Banking counts. It follows the rules of every other money entry: the alert before saving, a reason for changing its amount or date (kept under it), Void, and Delete with a reason and a line in the history. The form says that a purchase or a payment to a worker belongs where it always was, because entering it here as well would count it twice.
+A manual entry is dated on a day that has come and that Banking counts. It follows the rules of every other money entry: the alert before saving, a reason for changing its amount, date or how it went (kept under it), Void, and Delete with a reason and a line in the history. How a move went (e-transfer, cheque and so on) is optional, and can be taken off again. The form says that a purchase or a payment to a worker belongs where it always was, because entering it here as well would count it twice.
 
 **Each side's page** leads with the balance. Under it:
 
 - **In and out by month**, for up to the last twelve months: money in as a column above a line and money out as a column below it, on one scale. It uses two tones, grey and black, so it reads the same in print and to anyone who cannot tell colours apart; which is which is also said by position and by the legend. Pointing at a month, or reaching it with the keyboard, shows its figures, and the same figures are in a table under the chart.
-- **The period.** One row of choices (this month, last month, last three months, this year, everything, or two dates) with direction, words to find and, on Digital, how it was paid. Everything under that row is for the period chosen.
-- **Where it went**: one bar for each kind of spending, largest first, with its amount: each expense category, Workers, Suppliers, and each kind of withdrawal. Beyond seven kinds the smallest are added together. A payment to a supplier settles a running account, not one purchase, so it shows as Suppliers and not under a category. The Digital page also lists money in and out by how it was paid.
-- **Transactions**, newest first: the date, what it was, who or what it was for, in or out, and the balance after it. A line that comes from a payment or an expense links to where it was entered; a line made by hand can be changed, voided or deleted there. The list downloads as a spreadsheet.
+- **The period.** One row of choices (this month, last month, last three months, this year, everything, or two dates) with direction, words to find and, on Digital, how it was paid. Everything under that row is for the period chosen. Last three months is this month and the two before it. A period that begins before the start date is named, added up and downloaded from the start date, because nothing earlier is counted; one that ends before it says so. On the credit card's page the sentence gives what was charged, what was paid off and what was refunded: a return of something bought on the card lowers what is owed, but it is not a payment.
+- **Where it went**: one bar for each kind of spending, largest first, with its amount: each expense category, Workers, Suppliers, and each kind of withdrawal. Beyond seven kinds the smallest are added together. An expense category that happens to be named like one of Banking's own kinds ("Workers", "Bank fee") is kept apart from it and says what it is. A payment to a supplier settles a running account, not one purchase, so it shows as Suppliers and not under a category. The Digital page also lists money in and out by how it was paid.
+- **Transactions**, newest first: the date, what it was, who or what it was for, in or out, and the balance after it. Entries of one day are in the order they were saved. A line that comes from a payment or an expense links to where it was entered; a line made by hand can be changed, voided or deleted there. The list downloads as a spreadsheet.
+
+**Entries dated after today.** A date after today is refused, so there are none unless one was saved before that became the rule. Such an entry keeps its date and still counts. Each Banking page it counts on says how many there are and how much, with a link that lists them, and the line itself is marked "After today". It can still be changed, and its date put right.
+
+**Entries made by hand before the start date.** When the start date is moved later, deposits, withdrawals and moves made by hand before it stop counting, like every other entry dated earlier. A payment or an expense is still on its own page; an entry made by hand has no other page. So each side's page lists them under "Made by hand before the start date", where they can still be changed, voided or deleted, and the message after saving the start date says how many there are. They count again if the start date is moved back.
 
 **Entries that cannot be placed.** A payment saved before "how it was paid" was required, or an expense marked "Card" before debit and credit cards were told apart, is counted on neither side if it is dated since the start date. The Banking page lists these under "Needs sorting", each with a link to say how it was paid. An old entry may otherwise keep what it has: nothing is forced onto it.
 
@@ -287,7 +297,7 @@ Not covered: money given back to a client. It can only be entered as a withdrawa
 An entry made by mistake can be dealt with in two ways.
 
 - **Void** keeps it on screen, crossed out, with the reason, and leaves it out of every total. It is for an expense or payment that should stay visible as a mistake.
-- **Delete** removes it for good from every list and every total. What stays is one line on the History page saying what it was (date, amount, who, which project), when it was deleted, from which device and why. A voided entry can be deleted too.
+- **Delete** removes it for good from every list and every total. What stays is one line on the History page saying what it was (date, amount, who, which project, how it was paid), when it was deleted, from which device and why. A voided entry can be deleted too.
 
 A single entry is deleted on its own, deliberately:
 
@@ -309,7 +319,9 @@ A single entry is deleted on its own, deliberately:
 
 Before any of these, a page shows exactly what would be kept, what would be deleted, or why it cannot be deleted and what to do instead. The name must be typed to confirm, on top of the usual alert. For a job that is finished or cancelled the right step is Done, not Delete: Delete is for something entered by mistake.
 
-The login, the settings and the history itself cannot be deleted. The history can be added to and never changed: the database refuses an update or delete on it. It also refuses to delete an expense, a payment, a confirmed work day or an invoice unless the history already holds a line about it, so nothing with money in it can disappear without a trace, even through a fault in the app.
+The login, the settings and the history itself cannot be deleted. The history can be added to and never changed: the database refuses an update or delete on it. It also refuses to delete an expense, a payment, a confirmed work day or an invoice unless the history already holds a line about it, written after that entry was created, so nothing with money in it can disappear without a trace, even through a fault in the app.
+
+**A number is never given out twice.** Every entry has a number, which is how a Void, Delete or Change button finds it. Left to itself the database gives the number of the newest entry to the next one once that entry is deleted, so a page still open on another device or tab would then be pointing at a different entry from the one it shows. The app therefore numbers entries itself: one more than the highest number that kind of entry has ever had, counting the deleted ones, which the history remembers. A button for an entry that has been deleted answers "Not found".
 
 The duplicate warning appears when a new expense has the same date, amount and supplier as an existing one. Each form also carries a one-time token, so a submit that is retried on a weak phone connection saves once.
 
@@ -326,7 +338,7 @@ All money is stored as whole cents in integer columns, never as floating point, 
 | suppliers | id, name, phone, note, archived | |
 | supplier\_payments | id, supplier\_id, date, amount\_cents, method, note, voided\_at, void\_reason | |
 | customer\_payments | id, project\_id, house\_id, date, amount\_cents, method, note, voided\_at, void\_reason | house\_id says which house paid, in a multiple-house project; empty for every other project |
-| expense\_edits | id, expense\_id, at, old\_amount\_cents, new\_amount\_cents, note | One row per change to an expense's amount; note is the reason. Rows are only ever added |
+| expense\_edits | id, expense\_id, at, old\_amount\_cents, new\_amount\_cents, note, old\_date, new\_date, old\_method, new\_method, old\_pay\_status, new\_pay\_status | One row per change to an expense's amount, date, way of paying or paid now / on account; note is the reason. The last six are empty on a row saved before they were kept. Rows are only ever added |
 | customer\_payment\_edits, worker\_payment\_edits, supplier\_payment\_edits | id, payment\_id, at, old\_amount\_cents, new\_amount\_cents, old\_date, new\_date, old\_method, new\_method, note | Three tables of the same shape, one per kind of payment. One row per change to a payment's amount, date or method; note is the reason. Rows are only ever added |
 | workers | id, name, phone, day\_rate\_cents, active | |
 | work\_days | id, worker\_id, project\_id, date, status (planned/worked/absent), half\_days (1 or 2), rate\_cents, pay\_cents, note | rate\_cents and pay\_cents are stored when the day is confirmed. No project means general labour |
@@ -334,8 +346,8 @@ All money is stored as whole cents in integer columns, never as floating point, 
 | bank\_entries | id, date, kind (in/out/move), account (cash/digital), to\_account (cash/digital/card, for a move), amount\_cents, reason, method, note, voided\_at, void\_reason | Money put in, taken out or moved by hand in Banking. The only money entries that exist for Banking alone: every balance there is otherwise worked out from the payments and expenses above, and none is stored. bank\_entry\_edits keeps the changes made to one, like the other payment-edit tables |
 | worker\_payment\_days | id, payment\_id, work\_day\_id, amount\_cents | Money from one payment put against one worked day: what makes a day "paid" on the calendar. One row per payment and day; a day can be covered by more than one payment. It counts in no total, and goes with its payment or its day when either is deleted |
 | receipts | id, sha256, mime, size, stored\_path, uploaded\_at | Files on disk under /var/lib/ridge/receipts; JPEG, PNG, HEIC and PDF only |
-| audit\_log | id, at, action, entity, entity\_id, before\_json, after\_json, device, ip, summary, reason, part\_of | Append-only record of every change. For a delete, summary says in words what the entry was, reason why it went, and part\_of what it was deleted along with; the History page reads these |
-| settings | key, value | Business name, session timeouts, the day Banking counts from (banking\_start), what prints on a quote (company name, contact details, closing words, usual comments, next quote number) and what only an invoice has (invoice\_hst\_number, invoice\_next\_number, invoice\_note) |
+| audit\_log | id, at, action, entity, entity\_id, before\_json, after\_json, device, ip, summary, reason, part\_of | Append-only record of every change. For a delete, summary says in words what the entry was, reason why it went, and part\_of what it was deleted along with; the History page reads these. A change to the Banking start date or to what the card owed that day is filed under entity banking\_settings with the old and new values. Index on entity and entity\_id, which is how the highest number an entry ever had is looked up |
+| settings | key, value | Business name, session timeouts, the day Banking counts from (banking\_start) and what the credit card owed that day in cents (banking\_card\_opening), what prints on a quote (company name, contact details, closing words, usual comments, next quote number) and what only an invoice has (invoice\_hst\_number, invoice\_next\_number, invoice\_note) |
 | quote\_categories | id, name, kind (items/amount), position, comments | The parts of a job that can be ticked on a quote. comments is the category's own list, empty when it uses the usual comments |
 | quote\_template\_items | id, category\_id, description, position | The usual item descriptions of a category |
 | quotes | id, number, date, customer\_name, address, city, layout (sections/simple), tax\_rate\_bp, comments, created\_at, updated\_at | number is unique. tax\_rate\_bp is the HST rate added to this quote (1300 = 13%), empty when it excludes HST. The logo is a file in the data folder, not in the database |
@@ -365,7 +377,7 @@ Balances and project totals are always calculated from the entries, never stored
 
 A worker's planned and worked days on one date cannot add up to more than one full day.
 
-The database uses SQLite's foreign keys, CHECK constraints and STRICT tables, so invalid data (a missing project, an on-account expense with no supplier, a day that is neither half nor full) is refused by the database itself, not only by the app. Triggers enforce the rest: no deletes from expenses, payments or work days that have been confirmed, and no changes to the audit log or to the history of payment changes.
+The database uses SQLite's foreign keys, CHECK constraints and STRICT tables, so invalid data (a missing project, an on-account expense with no supplier, a day that is neither half nor full) is refused by the database itself, not only by the app. Triggers enforce the rest: no delete of an expense, a payment, a confirmed work day or an invoice that the history does not record, no changes to the audit log or to the history of payment changes, and two rules a CHECK alone lets through when a value is empty (a move must name the account the money went to; a fence project is single or multiple). The triggers are put in each time the app starts, and one whose wording has changed in a newer version replaces the old one.
 
 Two build notes follow from that. STRICT tables reject SQLAlchemy's default column types (VARCHAR, DATE, BOOLEAN), so the models use custom types that map to TEXT and INTEGER. Schema changes are numbered steps of plain SQL in `app/migrations.py`, run in order when the app starts; the step a database has reached is stored in the database file. A step that rebuilds a table would drop its triggers, so triggers are created again after every upgrade, and a test checks that they exist. Alembic was dropped: its SQLite mode works by rebuilding tables, which fits badly with STRICT tables and triggers.
 
@@ -437,7 +449,7 @@ If the receipts folder ever grows past a few gigabytes, switch to uploading each
 ### Download full backup
 
 - Settings has a "Download full backup" button. It asks for your password again.
-- It builds a fresh snapshot at that moment, not last night's: the database, every uploaded file, and CSV files of all projects, expenses, work days and payments that open in Excel without the app.
+- It builds a fresh snapshot at that moment, not last night's: the database, every uploaded file, and CSV files of all projects, expenses, work days, payments and entries made by hand in Banking, which open in Excel without the app.
 - The file is an AES-256 encrypted zip. It opens with 7-Zip using the backup password you set in Settings (setting or changing it asks for the login password); Windows' built-in zip viewer cannot open it. A backup always opens with the password that was set when it was made.
 - Nothing is left on the server afterwards. The audit log records each download, and Settings shows the date of the last one and reminds you after 30 days.
 - Keep one copy on the laptop and one on a pendrive stored somewhere else. These are the long-term archive and the only copies a compromised server cannot reach.
@@ -450,8 +462,9 @@ Once a quarter, open a downloaded backup with 7-Zip and check the spreadsheets a
 
 - SQLite runs in WAL mode with `synchronous=FULL`, so a crash or power loss never leaves a half-written entry. Writes start with `BEGIN IMMEDIATE` and a busy timeout, so two requests never fail on a lock.
 - Each save (entry plus audit record) happens in one transaction: it fully succeeds or nothing changes.
-- Schema changes are numbered upgrade steps. Before running any, the app copies the database aside (for example `ridge.db.before-step-2`), and the deploy script takes its own backup as well.
-- Step 7 widened the list of ways a payment can be marked as paid, which the database itself enforces on the four money tables. SQLite has no command to change such a rule, and rebuilding four tables of money entries to change one line would be more risk than the change deserves. The step uses the procedure SQLite documents for this case: the rule's text is replaced where the database keeps it, inside the upgrade's transaction. No row is read or written. It then confirms that every table has the new rule and that SQLite's integrity check, which re-tests every row against the rules, passes; a failure leaves the database exactly as it was. It was tried on copies of two existing databases before release: every row and total was unchanged.
+- Schema changes are numbered upgrade steps. Before running any, the app copies the database aside (for example `ridge.db.before-step-2`), and the deploy script takes its own backup as well. If a file of that name is already there and holds a different database (an older backup that was put back and is now upgraded in its turn), the new copy is kept beside it with the time added to its name, so the copy is always of the database that was upgraded.
+- Step 7 widened the list of ways a payment can be marked as paid, which the database itself enforces on the four money tables. SQLite has no command to change such a rule, and rebuilding four tables of money entries to change one line would be more risk than the change deserves. The step uses the procedure SQLite documents for this case: the rule's text is replaced where the database keeps it, inside the upgrade's transaction. No row is read or written. Before changing anything it stops at a table whose rule is worded in a way it does not know. Afterwards it confirms that every table that had the old rule has the new one and that SQLite's integrity check, which re-tests every row against the rules, passes; a failure leaves the database exactly as it was. It was tried on copies of two existing databases before release: every row and total was unchanged.
+- Step 8 only adds: six columns that keep the old and new date and way of paying of a changed expense, and an index on the history.
 - Python dependencies are pinned with hashes, so a rebuild installs exactly the same versions.
 
 ## Deployment and running costs
@@ -516,7 +529,8 @@ ridge/
     static/            app.css, app.js, favicon.svg (all written for this app)
   (app/migrations.py)  numbered upgrade steps for databases that hold data
   tests/               pytest: day pay, balances, project totals, banking,
-                       schedule rules, login, quotes, invoices, backup
+                       schedule rules, login, quotes, invoices, backup,
+                       numbering and the database's own rules
   deploy/
     device-cert.ps1    laptop: the device authority and the device certificates
     push.ps1           laptop: upload, then run setup, a deploy or a device update

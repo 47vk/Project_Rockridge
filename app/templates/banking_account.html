@@ -1,17 +1,23 @@
 {# One side of Banking: Cash, Digital, or what is owed on the credit card.
-   `owed` is true for the credit card, where "in" means charged and "out" means paid off. #}
+   `owed` is true for the credit card, where "in" means charged and "out" means paid off
+   or refunded: a return of something bought on the card lowers what is owed as well. #}
 {% extends "base.html" %}
 {% block content %}
 {% set owed = account == 'card' %}
 {% set word_in = 'Charged' if owed else 'In' %}
-{% set word_out = 'Paid off' if owed else 'Out' %}
+{% set word_out = 'Paid off or refunded' if owed else 'Out' %}
+{# A form on this page that was refused comes back with what was typed in it: `f`.
+   Each form takes only what was typed into a form of its own kind. #}
+{% set k_in = f if f.kind == 'in' else {} %}
+{% set k_out = f if f.kind == 'out' else {} %}
+{% set k_move = f if f.kind == 'move' else {} %}
 
 {# The ways of paying a manual entry on the Digital side can be given. #}
-{% macro how(required) %}
+{% macro how(required, value='') %}
 <label>How
   <select name="method" {{ 'required' if required }}>
-    <option value="" {{ 'disabled' if required }} selected>{{ 'Choose…' if required else 'Not said' }}</option>
-    {% for key, label in method_choices(BY_HAND) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+    <option value="" {{ 'disabled' if required }} {{ 'selected' if not value }}>{{ 'Choose…' if required else 'Not said' }}</option>
+    {% for key, label in method_choices(BY_HAND) %}<option value="{{ key }}" {{ 'selected' if value == key }}>{{ label }}</option>{% endfor %}
   </select>
 </label>
 {% endmacro %}
@@ -42,20 +48,29 @@
 <div class="hero bank-hero">
   <span class="hero-label">{{ 'Owed on the credit card' if owed else ('Cash in hand' if account == 'cash' else 'Digital balance') }}</span>
   <span class="hero-value {{ 'is-red' if balance < 0 and account == 'cash' }}">{{ balance|money }}</span>
-  <span class="hero-sub">Counting entries dated from {{ start|longdate }}, starting at zero.</span>
+  <span class="hero-sub">Counting entries dated from {{ start|longdate }}, {% if opening %}starting at {{ opening|money }} owed that day{% else %}starting at zero{% endif %}.</span>
 </div>
+
+{% if ahead %}
+{# Saved before a date after today was refused. They count, so the page says so. #}
+<p class="callout">
+  {{ ahead.count }} entr{{ 'ies' if ahead.count != 1 else 'y' }} dated after today {{ 'are' if ahead.count != 1 else 'is' }} already counted in this figure
+  ({% if ahead.money_in %}{{ ahead.money_in|money }} {{ word_in|lower }}{% endif %}{% if ahead.money_in and ahead.money_out %}, {% endif %}{% if ahead.money_out %}{{ ahead.money_out|money }} {{ word_out|lower }}{% endif %}).
+  A date after today is not accepted any more. <a href="/banking/{{ account }}?from={{ ahead.from }}#list">Show {{ 'them' if ahead.count != 1 else 'it' }}</a>, and correct the date if it was a slip.
+</p>
+{% endif %}
 
 {% if balance < 0 and account == 'cash' %}
 <p class="callout">Cash in hand is below zero by {{ (-balance)|money }}. Cash cannot really be below zero, so some cash that came in has not been entered: cash you put in yourself, for example, or drew from the bank. Add it with Deposit or Move money below.</p>
 {% elif balance < 0 and account == 'digital' %}
 <p class="hint">Below zero means more has been paid out digitally than has come in since {{ start|longdate }}. Banking started from zero that day, not from what was in the bank.</p>
 {% elif balance < 0 and owed %}
-<p class="hint">Below zero means more has been paid to the card than was bought on it since {{ start|longdate }}.</p>
+<p class="hint">Below zero means more has been paid to the card than was bought on it since {{ start|longdate }}. If the card already carried a balance that day, the first bills paid for purchases made before Banking started: <a href="/settings#banking">enter what was owed that day in Settings</a> and this figure starts from it.</p>
 {% endif %}
 
 {# ---- by month: money in above the line, money out below it, on one scale ---- #}
 <section class="panel">
-  <div class="panel-head"><h2>{{ 'Charged and paid off' if owed else 'In and out' }} by month</h2></div>
+  <div class="panel-head"><h2>{{ 'Charged and paid off' if owed else 'In and out' }} by month <span class="count">last 12 months</span></h2></div>
   {% if flow %}
   <ul class="chart-legend">
     <li><span class="chart-key chart-in"></span>{{ word_in }}, above the line</li>
@@ -99,6 +114,9 @@
       </table>
     </div>
   </details>
+  {% elif moved %}
+  {# There are movements, only none in the twelve months the chart covers. #}
+  <p class="empty">Nothing has moved here in the last twelve months. <a href="/banking/{{ account }}?period=all#list">Show everything</a> for what is counted.</p>
   {% else %}
   <p class="empty">Nothing has moved here yet. {{ 'A purchase paid by credit card shows here once it is entered.' if owed else 'Payments and expenses show here as soon as they are entered.' }}</p>
   {% endif %}
@@ -107,6 +125,8 @@
 {# ---- entries made by hand ---- #}
 <section class="panel" id="add">
   <div class="panel-head"><h2>{{ 'Pay the card bill' if owed else 'Add by hand' }}</h2></div>
+  {# Why an entry was refused, beside the form it was typed into (which comes back open and filled in). #}
+  {{ m.errors_box(errors) }}
   {% if owed %}
   <p class="hint hint-top">Paying the card's bill is what takes the money out of Digital (or Cash). It lowers what is owed here by the same amount.</p>
   <form method="post" action="/banking/card/entries" class="form-row">
@@ -116,60 +136,60 @@
     <label>Paid from
       <select name="from_account">
         <option value="digital">Digital</option>
-        <option value="cash">Cash</option>
+        <option value="cash" {{ 'selected' if k_move.from_account == 'cash' }}>Cash</option>
       </select>
     </label>
-    <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
-    <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
-    {{ how(false) }}
-    <label class="grow">Note <input name="note" maxlength="500"></label>
+    <label>Date <input type="date" name="date" value="{{ k_move.date or today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+    <label>Amount <input name="amount" value="{{ k_move.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if k_move }}></label>
+    {{ how(false, k_move.method) }}
+    <label class="grow">Note <input name="note" value="{{ k_move.note }}" maxlength="500"></label>
     <button class="btn btn-primary"
       data-confirm="Record this credit card bill payment?&#10;Paid from: {from_account}&#10;Amount: {amount}&#10;Date: {date}&#10;It comes out of that balance and lowers what is owed on the card."
       data-confirm-label="Yes, record it">Record bill payment</button>
   </form>
   {% else %}
   <p class="hint hint-top">A payment from a client, a payment to a worker or a supplier, and an expense are entered where they always were, and show here by themselves. Entering one here as well would count it twice. Use these for money that is none of those.</p>
-  <details class="bank-add">
+  <details class="bank-add" {{ 'open' if k_in }}>
     <summary>Deposit: money put into {{ label }}</summary>
     <form method="post" action="/banking/{{ account }}/entries" class="form-row">
       {{ m.csrf() }}
       <input type="hidden" name="form_token" value="{{ new_form_token() }}">
       <input type="hidden" name="kind" value="in">
-      <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
-      <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
+      <label>Date <input type="date" name="date" value="{{ k_in.date or today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+      <label>Amount <input name="amount" value="{{ k_in.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if k_in }}></label>
       <label class="wide">What it is
         <select name="reason" required>
-          {% for key, label in reasons_in.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          {% for key, label in reasons_in.items() %}<option value="{{ key }}" {{ 'selected' if k_in.reason == key }}>{{ label }}</option>{% endfor %}
         </select>
       </label>
-      {% if account == 'digital' %}{{ how(true) }}{% endif %}
-      <label class="grow">Note <input name="note" maxlength="500"></label>
+      {% if account == 'digital' %}{{ how(true, k_in.method) }}{% endif %}
+      <label class="grow">Note <input name="note" value="{{ k_in.note }}" maxlength="500"></label>
       <button class="btn btn-primary"
         data-confirm="Add this deposit to {{ label }}?&#10;Amount: {amount}&#10;Date: {date}&#10;What it is: {reason}&#10;{{ 'Cash in hand' if account == 'cash' else 'The Digital balance' }} goes up by this amount."
         data-confirm-label="Yes, add it">Add deposit</button>
     </form>
   </details>
-  <details class="bank-add">
+  <details class="bank-add" {{ 'open' if k_out }}>
     <summary>Withdraw: money taken out of {{ label }}</summary>
     <form method="post" action="/banking/{{ account }}/entries" class="form-row">
       {{ m.csrf() }}
       <input type="hidden" name="form_token" value="{{ new_form_token() }}">
       <input type="hidden" name="kind" value="out">
-      <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
-      <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
+      <label>Date <input type="date" name="date" value="{{ k_out.date or today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+      <label>Amount <input name="amount" value="{{ k_out.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if k_out }}></label>
       <label class="wide">What it is
         <select name="reason" required>
-          {% for key, label in reasons_out.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          {% for key, label in reasons_out.items() %}<option value="{{ key }}" {{ 'selected' if k_out.reason == key }}>{{ label }}</option>{% endfor %}
         </select>
       </label>
-      {% if account == 'digital' %}{{ how(true) }}{% endif %}
-      <label class="grow">Note <input name="note" maxlength="500"></label>
+      {% if account == 'digital' %}{{ how(true, k_out.method) }}{% endif %}
+      <label class="grow">Note <input name="note" value="{{ k_out.note }}" maxlength="500"></label>
       <button class="btn btn-primary"
         data-confirm="Take this out of {{ label }}?&#10;Amount: {amount}&#10;Date: {date}&#10;What it is: {reason}&#10;{{ 'Cash in hand' if account == 'cash' else 'The Digital balance' }} goes down by this amount."
         data-confirm-label="Yes, take it out">Add withdrawal</button>
     </form>
   </details>
-  <details class="bank-add">
+  <details class="bank-add" {{ 'open' if k_move }}>
     <summary>Move money: {{ 'cash taken to the bank' if account == 'cash' else 'cash drawn from the bank' }}, or the credit card bill paid</summary>
     <form method="post" action="/banking/{{ account }}/entries" class="form-row">
       {{ m.csrf() }}
@@ -179,17 +199,17 @@
         <select name="to_account" required>
           {% if account == 'cash' %}
           <option value="digital">To Digital (cash taken to the bank)</option>
-          <option value="card">To the credit card bill (paid in cash)</option>
+          <option value="card" {{ 'selected' if k_move.to_account == 'card' }}>To the credit card bill (paid in cash)</option>
           {% else %}
           <option value="cash">To Cash (cash drawn from the bank)</option>
-          <option value="card">To the credit card bill</option>
+          <option value="card" {{ 'selected' if k_move.to_account == 'card' }}>To the credit card bill</option>
           {% endif %}
         </select>
       </label>
-      <label>Date <input type="date" name="date" value="{{ today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
-      <label>Amount <input name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required></label>
-      {{ how(false) }}
-      <label class="grow">Note <input name="note" maxlength="500"></label>
+      <label>Date <input type="date" name="date" value="{{ k_move.date or today.isoformat() }}" max="{{ today.isoformat() }}" required></label>
+      <label>Amount <input name="amount" value="{{ k_move.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if k_move }}></label>
+      {{ how(false, k_move.method) }}
+      <label class="grow">Note <input name="note" value="{{ k_move.note }}" maxlength="500"></label>
       <button class="btn btn-primary"
         data-confirm="Move this money out of {{ label }}?&#10;Move it: {to_account}&#10;Amount: {amount}&#10;Date: {date}&#10;One entry does both sides: it comes out of {{ label }} and goes where you chose."
         data-confirm-label="Yes, move it">Move money</button>
@@ -210,8 +230,8 @@
     {% endfor %}
   </nav>
   <form method="get" action="/banking/{{ account }}#list" class="filters">
-    <label>From <input type="date" name="from" value="{{ chosen.first.isoformat() if chosen.period == 'custom' and chosen.first }}"></label>
-    <label>To <input type="date" name="to" value="{{ chosen.last.isoformat() if chosen.period == 'custom' and chosen.last }}"></label>
+    <label>From <input type="date" name="from" value="{{ chosen.typed_first.isoformat() if chosen.period == 'custom' and chosen.typed_first }}"></label>
+    <label>To <input type="date" name="to" value="{{ chosen.typed_last.isoformat() if chosen.period == 'custom' and chosen.typed_last }}"></label>
     {% if chosen.period != 'custom' %}<input type="hidden" name="period" value="{{ chosen.period }}">{% endif %}
     <label>Show
       <select name="type">
@@ -235,9 +255,16 @@
   {% if chosen.error %}<p class="errors" role="alert">{{ chosen.error }}</p>{% endif %}
 
   <p class="summary-line">
-    {% if chosen.first %}{{ chosen.first|longdate }}{% else %}The start{% endif %} to {% if chosen.last %}{{ chosen.last|longdate }}{% else %}now{% endif %}:
-    <b>{{ period_in|money }}</b> {{ word_in|lower }}, <b>{{ period_out|money }}</b> {{ word_out|lower }},
+    {% if chosen.before_start %}
+    {{ chosen.span }} is before {{ start|longdate }}, the day Banking counts from, so nothing in it is counted here.
+    {% else %}
+    {{ chosen.span }}{% if chosen.cut %} (counted from {{ start|longdate }}, the day Banking starts){% endif %}:
+    <b>{{ period_in|money }}</b> {{ 'charged' if owed else 'in' }},
+    {% if owed %}<b>{{ period_paid|money }}</b> paid off{% if period_refunded %}, <b>{{ period_refunded|money }}</b> refunded{% endif %},
+    {% else %}<b>{{ period_out|money }}</b> out,
+    {% endif %}
     {{ 'what is owed changed by' if owed else 'net' }} <b>{{ (period_in - period_out)|money }}</b>
+    {% endif %}
   </p>
 
   {% if went or modes %}
@@ -245,11 +272,12 @@
     {% if went %}
     <div>
       <h3 class="group-label">{{ 'What was bought on the card' if owed else 'Where it went' }}</h3>
-      {# One bar per kind of spending, longest first, all on one scale. The amount is at the end of each. #}
+      {# One bar per kind of spending, longest first, all on one scale. The amount is at the end of each.
+         "|" separates the parts of a tip, so one typed into a name is shown as "/". #}
       <table class="rank">
         <tbody>
           {% for r in went %}
-          <tr tabindex="0" data-tip="{{ r.name }}|Amount: {{ r.cents|money }}|Share of what {{ 'was charged' if owed else 'went out' }}: {{ r.share }}%">
+          <tr tabindex="0" data-tip="{{ r.name|replace('|', '/') }}|Amount: {{ r.cents|money }}|Share of what {{ 'was charged' if owed else 'went out' }}: {{ r.share }}%">
             <th scope="row">{{ r.name }}</th>
             <td class="rank-bar"><svg role="presentation" focusable="false"><rect class="chart-out" width="{{ r.bar }}%" height="100%"></rect></svg></td>
             <td class="num">{{ r.cents|money }}</td>
@@ -293,7 +321,7 @@
       <tbody>
         {% for line in lines %}
         <tr>
-          <td class="nowrap">{{ line.day|longdate }}</td>
+          <td class="nowrap">{{ line.day|longdate }}{% if line.day > today %} <span class="tag tag-red">After today</span>{% endif %}</td>
           <td>
             <strong>{{ line.what }}</strong>
             {% if line.who %}<span class="sub">{{ line.who }}</span>{% endif %}
@@ -310,6 +338,8 @@
             {{ m.void_form('/bank-entries/' ~ line.entry.id ~ '/void', what='entry of ' ~ line.entry.amount_cents|money, fields={'side': account}) }}
             {{ m.delete_form('/bank-entries/' ~ line.entry.id ~ '/delete', what='entry of ' ~ line.entry.amount_cents|money, fields={'side': account},
                              effect='Every balance it moved goes back by ' ~ line.entry.amount_cents|money ~ '.') }}
+            {% elif line.is_opening %}
+            <a href="{{ line.href }}">Change</a>
             {% else %}
             <a href="{{ line.href }}">Open</a>
             {% endif %}
@@ -342,6 +372,43 @@
           <td><span class="tag">Void</span> {{ e.void_reason }}</td>
           <td class="row-actions">
             {{ m.delete_form('/bank-entries/' ~ e.id ~ '/delete', what='voided entry of ' ~ e.amount_cents|money, fields={'side': account}) }}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if before %}
+{# Entries made by hand, and dated before the start date because the start date was
+   moved past them. A payment or an expense dated before the start still has its own
+   page; these have no other, so they are listed here and can still be put right. #}
+<section class="panel" id="before-start">
+  <div class="panel-head"><h2>Made by hand before the start date <span class="count">{{ before|length }}</span></h2></div>
+  <p class="hint hint-top">Banking counts from {{ start|longdate }}. These were entered when it counted from an earlier day. They are kept and count in no balance. They count again if the start date is moved back to their date or earlier, in <a href="/settings#banking">Settings</a>.</p>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Date</th><th>What</th><th class="num">Amount</th><th></th></tr></thead>
+      <tbody>
+        {% for e in before %}
+        <tr class="{{ 'is-void' if e.voided_at }}">
+          <td class="nowrap">{{ e.date|longdate }}</td>
+          <td>
+            {{ entry_title(e, account) }}
+            {% if e.note %}<span class="sub">{{ e.note }}</span>{% endif %}
+            {% if e.voided_at %}<span class="sub"><span class="tag">Void</span> {{ e.void_reason }}</span>{% endif %}
+            {{ m.edit_history(e) }}
+          </td>
+          <td class="num">{{ e.amount_cents|money }}</td>
+          <td class="row-actions">
+            {% if not e.voided_at %}
+            <a href="/bank-entries/{{ e.id }}/edit?side={{ account }}">Change</a>
+            {{ m.void_form('/bank-entries/' ~ e.id ~ '/void', what='entry of ' ~ e.amount_cents|money, fields={'side': account}) }}
+            {% endif %}
+            {{ m.delete_form('/bank-entries/' ~ e.id ~ '/delete', what='entry of ' ~ e.amount_cents|money, fields={'side': account},
+                             effect='It is not counted now, so no balance changes.') }}
           </td>
         </tr>
         {% endfor %}

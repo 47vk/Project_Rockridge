@@ -58,6 +58,8 @@
       {% for row in hf.rows %}
       {% set h = row.house %}
       {% set fid = 'pay-' ~ h.id %}
+      {# What was typed in this house's row when its payment was refused: it comes back filled in. #}
+      {% set k = f if f_house == h.id else {} %}
       <tbody id="house-{{ h.id }}" class="house-block">
         <tr class="house-row">
           <th scope="row" class="house-num">{{ h.house_number }}</th>
@@ -73,15 +75,15 @@
             {% elif row.pending < 0 %}{{ (-row.pending)|money }}<span class="sub">over</span>
             {% else %}<b>{{ row.pending|money }}</b>{% endif %}
           </td>
-          <td><input form="{{ fid }}" name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required aria-label="Amount received from house {{ h.house_number }}"></td>
-          <td><input form="{{ fid }}" name="date" type="date" value="{{ today.isoformat() }}" required aria-label="Date of the payment from house {{ h.house_number }}"></td>
+          <td><input form="{{ fid }}" name="amount" value="{{ k.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if k }} aria-label="Amount received from house {{ h.house_number }}"></td>
+          <td><input form="{{ fid }}" name="date" type="date" value="{{ k.date or today.isoformat() }}" max="{{ today.isoformat() }}" required aria-label="Date of the payment from house {{ h.house_number }}"></td>
           <td>
             <select form="{{ fid }}" name="method" required aria-label="How house {{ h.house_number }} paid">
-              <option value="" disabled selected>How paid…</option>
-              {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+              <option value="" disabled {{ 'selected' if not k.method }}>How paid…</option>
+              {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}" {{ 'selected' if k.method == key }}>{{ label }}</option>{% endfor %}
             </select>
           </td>
-          <td><input form="{{ fid }}" name="note" maxlength="500" placeholder="Deposit, cheque no." aria-label="Note for the payment from house {{ h.house_number }}"></td>
+          <td><input form="{{ fid }}" name="note" value="{{ k.note }}" maxlength="500" placeholder="Deposit, cheque no." aria-label="Note for the payment from house {{ h.house_number }}"></td>
           <td class="house-add">
             <form id="{{ fid }}" method="post" action="/houses/{{ h.id }}/payments">
               {{ m.csrf() }}
@@ -95,6 +97,8 @@
         <tr class="house-more">
           <td></td>
           <td colspan="9">
+            {# Why this house's payment was refused, under the row it was typed into. #}
+            {% if k %}{{ m.errors_box(errors) }}{% endif %}
             {% set last = row.payments|rejectattr('p.voided_at')|first %}
             {% if last %}
             <p class="house-last">

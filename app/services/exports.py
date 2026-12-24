@@ -1,4 +1,5 @@
-"""The spreadsheets the app can hand out: expenses, work days, payments and projects.
+"""The spreadsheets the app can hand out: expenses, work days, payments, projects, and
+the entries made by hand under Banking.
 
 Used by the CSV links on the Reports page (for a chosen period) and by the full backup
 (everything ever entered), so both always carry the same columns.
@@ -12,12 +13,13 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from ..models import CustomerPayment, Expense, Project, SupplierPayment, WorkDay, WorkerPayment
+from ..models import BankEntry, CustomerPayment, Expense, Project, SupplierPayment, WorkDay, WorkerPayment
 from ..money import plain_amount
 from ..web import METHOD_LABELS, SECTIONS
+from . import banking
 from .totals import project_totals
 
-NAMES = ("expenses", "work-days", "payments", "projects")
+NAMES = ("expenses", "work-days", "payments", "projects", "banking")
 
 
 def safe(text: str | None) -> str:
@@ -119,6 +121,59 @@ def table(db: Session, name: str, start: date = date.min, end: date = date.max) 
                 )
         out.sort(key=lambda row: row[0])
         return ["Date", "Type", "Who", "Amount", "Method", "Note", "Voided", "Void reason"], out
+
+    if name == "banking":
+        # Deposits, withdrawals and moves made by hand under Banking. They exist nowhere
+        # else, so without this table the spreadsheets could not be added up to what
+        # Banking shows. Payments and expenses are in their own tables above.
+        counts_from = banking.start_date(db)
+        rows = db.scalars(
+            select(BankEntry).where(BankEntry.date >= start, BankEntry.date <= end).order_by(BankEntry.date, BankEntry.id)
+        ).all()
+
+        def kind(e: BankEntry) -> str:
+            if e.kind == "move":
+                return "Credit card bill payment" if e.to_account == "card" else "Move"
+            return "Deposit" if e.kind == "in" else "Withdrawal"
+
+        def counted(e: BankEntry) -> str:
+            if e.voided_at:
+                return "no: voided"
+            if counts_from is not None and e.date < counts_from:
+                return "no: dated before the day Banking counts from"
+            return "yes"
+
+        lines = [
+            [
+                e.date.isoformat(),
+                kind(e),
+                banking.ACCOUNTS[e.account] if e.kind != "in" else "",
+                banking.ACCOUNTS[e.to_account] if e.kind == "move" else banking.ACCOUNTS[e.account] if e.kind == "in" else "",
+                plain_amount(e.amount_cents),
+                banking.entry_title(e),
+                METHOD_LABELS.get(e.method or "", ""),
+                safe(e.note),
+                "yes" if e.voided_at else "",
+                safe(e.void_reason),
+                counted(e),
+            ]
+            for e in rows
+        ]
+        # What the credit card already owed on the day Banking starts is a setting, not an
+        # entry. It gets a line here, on that day, so that what is owed on the card can be
+        # added up from the spreadsheets as well.
+        opening = banking.card_opening(db)
+        if opening and counts_from is not None and start <= counts_from <= end:
+            earlier = sum(1 for e in rows if e.date < counts_from)
+            lines.insert(earlier, [
+                counts_from.isoformat(), "Owed on the card at the start", "", banking.ACCOUNTS["card"],
+                plain_amount(opening), "As set in Settings", "", "", "", "", "yes",
+            ])
+        return (
+            ["Date", "Type", "From", "To", "Amount", "What it is", "How", "Note", "Voided", "Void reason",
+             "Counted in Banking"],
+            lines,
+        )
 
     if name == "projects":
         totals = project_totals(db)

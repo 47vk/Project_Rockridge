@@ -31,16 +31,19 @@ def audit(
     entity: str | None = None,
     entity_id: int | None = None,
     before: dict | None = None,
+    after: dict | None = None,
     summary: str = "",
     reason: str = "",
     part_of: str = "",
 ) -> None:
     """Record a change. Pass the row after the change, and `before` when it was edited.
 
+    For a change to something that is not a row (a setting), pass `before` and `after`
+    as plain values, so the record says what it was and what it became.
+
     For a delete, `summary` says in words what the entry was, `reason` why it went, and
     `part_of` what it was deleted along with: the History page shows these.
     """
-    after = None
     if obj is not None:
         db.flush()
         after = snapshot(obj)

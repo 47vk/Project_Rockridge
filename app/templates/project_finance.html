@@ -27,30 +27,32 @@
     </details>
   </div>
 
+  {# `f` is what was typed when a payment was refused: the form comes back filled in. #}
   <form method="post" action="/project/{{ p.id }}/payments" class="pay-form" id="add-payment">
     <h2>Add a payment from the client</h2>
+    {{ m.errors_box(errors) }}
     {{ m.csrf() }}
     <input type="hidden" name="form_token" value="{{ new_form_token() }}">
     <div class="field">
       <label for="amount">Amount received</label>
-      <input class="amount-input" id="amount" name="amount" inputmode="decimal" placeholder="0.00" autocomplete="off" required>
+      <input class="amount-input" id="amount" name="amount" value="{{ f.amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off" required {{ 'autofocus' if f }}>
     </div>
     <div class="form-grid">
       <div class="field">
         <label for="date">Date</label>
-        <input id="date" name="date" type="date" value="{{ today.isoformat() }}" required>
+        <input id="date" name="date" type="date" value="{{ f.date or today.isoformat() }}" max="{{ today.isoformat() }}" required>
       </div>
       <div class="field">
         <label for="method">How it was paid</label>
         <select id="method" name="method" required>
-          <option value="" disabled selected>Choose…</option>
-          {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+          <option value="" disabled {{ 'selected' if not f.method }}>Choose…</option>
+          {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
         </select>
       </div>
     </div>
     <div class="field">
       <label for="note">Note</label>
-      <textarea id="note" name="note" rows="2" maxlength="500" placeholder="Deposit, cheque number, what it covers"></textarea>
+      <textarea id="note" name="note" rows="2" maxlength="500" placeholder="Deposit, cheque number, what it covers">{{ f.note }}</textarea>
     </div>
     <button class="btn btn-primary btn-block"
       data-confirm="Add this payment from the client?&#10;Project: {{ p.name }}&#10;Amount: {amount}&#10;Date: {date}"

@@ -225,7 +225,8 @@ class Expense(Base):
 
 
 class ExpenseEdit(Base):
-    """One change to a saved expense's amount, with the reason given. Only ever added to."""
+    """One change to a saved expense's amount, date or way of paying, with the reason
+    given. Only ever added to."""
 
     __tablename__ = "expense_edits"
 
@@ -235,6 +236,15 @@ class ExpenseEdit(Base):
     old_amount_cents: Mapped[int] = mapped_column(Integer)
     new_amount_cents: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(Text)  # why it was changed
+    # The date, the way of paying and "paid now or on account" before and after. Each of
+    # them decides which Banking balance the expense counts in, so a change to one is kept
+    # here like a change of amount. Empty on a row saved before these were recorded.
+    old_date: Mapped[date | None] = mapped_column(ISODate)
+    new_date: Mapped[date | None] = mapped_column(ISODate)
+    old_method: Mapped[str | None] = mapped_column(Text)
+    new_method: Mapped[str | None] = mapped_column(Text)
+    old_pay_status: Mapped[str | None] = mapped_column(Text)
+    new_pay_status: Mapped[str | None] = mapped_column(Text)
 
     expense: Mapped[Expense] = relationship(back_populates="edits")
 
@@ -495,6 +505,8 @@ class BankEntry(Base):
         CheckConstraint("amount_cents > 0", name="ck_bank_entries_amount"),
         CheckConstraint("kind IN ('in','out','move')", name="ck_bank_entries_kind"),
         CheckConstraint("account IN ('cash','digital')", name="ck_bank_entries_account"),
+        # A move with an empty to_account makes this rule's answer unknown, which a CHECK
+        # lets through. db.py closes that with a rule of its own (TRIGGERS).
         CheckConstraint(
             "(kind = 'move' AND to_account IN ('cash','digital','card') AND to_account <> account)"
             " OR (kind <> 'move' AND to_account IS NULL)",
@@ -815,7 +827,8 @@ class AuditLog(Base):
     # was deleted on its own.
     part_of: Mapped[str] = mapped_column(Text, default="", server_default="")
 
-    __table_args__ = (STRICT,)
+    # Looked up by entry whenever one is created or deleted (see db.py).
+    __table_args__ = (Index("ix_audit_log_entity", "entity", "entity_id"), STRICT)
 
 
 class Setting(Base):

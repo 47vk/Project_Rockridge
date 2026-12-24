@@ -29,11 +29,17 @@ def parse_date(text: str | None) -> date | None:
         raise ValueError(f"'{text}' is not a valid date.") from None
 
 
+MAX_ID = 2**63 - 1  # the largest whole number the database can hold
+
+
 def to_int(text: str | None) -> int | None:
+    """A whole number from a form or an address, or None. A number too large for the
+    database to hold is None as well: nothing could be stored under it."""
     try:
-        return int((text or "").strip())
+        value = int((text or "").strip())
     except ValueError:
         return None
+    return value if -MAX_ID <= value <= MAX_ID else None
 
 
 def monday_of(day: date) -> date:

@@ -53,7 +53,7 @@
   <div class="form-grid">
     <div class="field">
       <label for="date">Date</label>
-      <input id="date" name="date" type="date" value="{{ f.date }}" required>
+      <input id="date" name="date" type="date" value="{{ f.date }}" max="{{ today.isoformat() }}" required>
     </div>
     <div class="field">
       <label for="method">How it was paid</label>
@@ -61,7 +61,7 @@
         <option value="" disabled {{ 'selected' if not f.method }}>Choose…</option>
         {% for key, label in method_choices(FROM_CLIENT) %}<option value="{{ key }}" {{ 'selected' if f.method == key }}>{{ label }}</option>{% endfor %}
       </select>
-      <p class="hint">Cash is added to cash in hand in Banking. Every other way is added to Digital.</p>
+      <p class="hint">In Banking, cash is added to cash in hand and every other way to Digital, for a payment dated from the day Banking counts from.</p>
     </div>
   </div>
 

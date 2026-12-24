@@ -39,6 +39,9 @@ def settings_page(request: Request, db: Session = Depends(get_db)):
         min_password=MIN_PASSWORD_LENGTH,
         backup=backup.status(db, request.app.state.settings.data_dir),
         banking_start=banking.start_date(db),
+        banking_card_opening=banking.card_opening(db),
+        # What the two were before each change, so a move of the start date is never untraceable.
+        banking_changes=banking.setting_changes(db),
     )
 
 

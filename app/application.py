@@ -78,6 +78,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def bad_request(request: Request, exc: RequestValidationError):
         return PlainTextResponse("Not found", status_code=404)
 
+    @app.exception_handler(OverflowError)
+    async def out_of_range(request: Request, exc: OverflowError):
+        # A number or a date in the address that nothing could be stored under: an entry
+        # number of thirty digits, a week in the year 9999. There is no such page.
+        return PlainTextResponse("Not found", status_code=404)
+
     @app.get("/healthz", include_in_schema=False)
     def healthz():
         with engine.connect() as conn:

@@ -33,11 +33,19 @@
   <form method="post" action="/settings/banking" class="form-row">
     {{ m.csrf() }}
     <label>Count from <input type="date" name="start" value="{{ banking_start.isoformat() if banking_start }}" max="{{ today.isoformat() }}" required></label>
+    <label>Owed on the credit card that day <input name="card_opening" value="{{ banking_card_opening|amount }}" inputmode="decimal" placeholder="0.00" autocomplete="off"></label>
     <button class="btn"
-      data-confirm="Count Banking from {start}?&#10;Cash and Digital start at zero on that day. Payments and expenses dated before it stay where they are in the rest of the system, and are not counted in Banking."
-      data-confirm-label="Yes, count from then">Save</button>
+      data-confirm="Save these for Banking?&#10;Count from: {start}&#10;Owed on the credit card that day: {card_opening}&#10;Cash and Digital start at zero on that day. The credit card starts at the amount owed.&#10;Anything dated before that day stops counting in Banking. Nothing is deleted."
+      data-confirm-label="Yes, save them">Save</button>
   </form>
   <p class="hint">Cash and Digital start at zero on this day and count every payment and expense dated from it on. It was set to the day Banking was first switched on. Move it earlier to count older entries too, or later to start again from zero; nothing is deleted either way.</p>
+  <p class="hint">The credit card is different: its first bills pay for purchases made before this day. Enter what was owed on the card that day, from its statement, and "Owed on the credit card" starts from it. Leave it at 0.00 if the card was clear.</p>
+  {% for change in banking_changes %}
+  <p class="pay-edit">
+    <span class="tag">Changed</span>
+    {{ change.at|localtime }}{% if change.device %}, on {{ change.device }}{% endif %}: {{ change.text }}.
+  </p>
+  {% endfor %}
 </section>
 
 <section class="panel" id="categories">
@@ -102,7 +110,7 @@
       </dd>
     </div>
   </dl>
-  <p class="hint">A download is a complete copy made at that moment: the database, uploaded files, and spreadsheets of every expense, work day and payment. Keep one copy on the laptop and one on a pendrive stored somewhere else, and take a new one at least every {{ backup.remind_days }} days.</p>
+  <p class="hint">A download is a complete copy made at that moment: the database, uploaded files, and spreadsheets of every expense, work day and payment, and of every entry made by hand under Banking. Keep one copy on the laptop and one on a pendrive stored somewhere else, and take a new one at least every {{ backup.remind_days }} days.</p>
 
   {% if backup.has_password %}
   <form method="post" action="/settings/backup/download" class="form-row">
